@@ -1,0 +1,16 @@
+{
+  "person": "Realistic studio photograph of a fictional Nigerian woman, 35 years old, with light brown skin and a warm, confident, professional presence.",
+  "hair_options": [
+    "Her natural black hair is neatly tied back in a low bun",
+    "Her straight black hair falls to her shoulders",
+    "Her long black braids are tied back neatly",
+    "Her short natural black curls are neatly shaped"
+  ],
+  "photo": "She faces the camera directly with her mouth closed in a gentle smile and her eyes open. Head and upper body, centred, with space above her head. Plain light grey background, soft even light, sharp focus, natural skin texture. No text, no jewellery except small earrings.",
+  "outfits": {
+    "blazer": "a navy blazer over a plain white top",
+    "shirt": "a smart light blue button up shirt with no jacket",
+    "cardigan": "a plain cream round neck top with a light beige cardigan",
+    "ankara": "a tailored blazer in a colourful Ankara wax print over a plain black top"
+  }
+}

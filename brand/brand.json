@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "font": "Arial",
+  "colours": {
+    "background": "#0B1B33",
+    "line": "#FFFFFF",
+    "accent": "#27D3F5",
+    "highlight": "#FFD93B"
+  },
+  "fps": 30,
+  "loudness_lufs": -14,
+  "zoom": 0.06,
+  "formats": {
+    "9x16": {
+      "size": [1080, 1920],
+      "image_box": [90, 430, 900, 800],
+      "headline": {"size": 84, "y": 300, "margin": 90},
+      "caption": {"size": 86, "y": 1410, "margin": 100, "words": 4, "chars": 22}
+    },
+    "16x9": {
+      "size": [1920, 1080],
+      "image_box": [560, 190, 800, 600],
+      "headline": {"size": 72, "y": 110, "margin": 160},
+      "caption": {"size": 68, "y": 920, "margin": 200, "words": 7, "chars": 40}
+    }
+  }
+}

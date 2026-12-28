@@ -1,0 +1,25 @@
+# Secrets
+.env
+*.key
+config.local.json
+
+# Private recordings and avatar source files
+private/
+projects/*/assets/voice.*
+projects/*/assets/avatar*
+
+# AI models and Python files
+models/
+.venv*/
+__pycache__/
+
+# Generated files
+projects/*/voice/
+projects/*/build/
+projects/*/exports/
+reports/
+*.mp4
+*.mov
+*.wav
+*.m4a
+*.mp3
