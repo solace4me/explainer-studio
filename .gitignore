@@ -15,6 +15,7 @@ __pycache__/
 
 # Generated files
 projects/*/voice/
+projects/*/presenter/
 projects/*/build/
 projects/*/exports/
 reports/
@@ -23,3 +24,6 @@ reports/
 *.wav
 *.m4a
 *.mp3
+
+# Waiting to be deleted by hand
+_to_delete/

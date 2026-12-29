@@ -46,10 +46,25 @@ Each scene starts with `## hook`, `## story`, `## solution` or `## takeaway`. Be
 
 Colours, font, caption size and layout live in `brand/brand.json` and apply to every project. The starter doodles were drawn for this project. Their editable SVG files are in `projects/video-01/assets/svg/`.
 
+## Moving drawings
+
+If a scene's `image:` is an `.svg` file, its lines draw themselves on screen. A `.png` stays still. Add `data-move="shake"`, `pulse`, `bob` or `march` to a group or shape in the SVG to keep it moving afterwards. `projects/video-03/assets/svg/` has examples.
+
+## The presenter
+
+Write `presenter: face_1_office` in a scene, instead of `image:`, to show the presenter speaking. The name is a picture in `private/person/faces/`. Then drag the project folder onto `her_video.bat`. It makes her voice, her head movement and blinks, her lips, and the finished videos. Finished steps are kept, so it can be run again after a stop.
+
+Set up once, in this order: `voice_test.bat`, `avatar_test.bat`, `musetalk_setup.bat`. They need an NVIDIA card with 4 GB, and MuseTalk downloads about 4 GB. `person.bat` creates a fictional face and `her_voice.bat` designs a voice.
+
+Only use a real person's face or voice with their clear permission. Label videos with the presenter as AI generated when you publish them.
+
+The head movement comes from Ampixa talkinghead and the lips from [MuseTalk 1.5](https://github.com/TMElyralab/MuseTalk). Model versions are pinned in `studio/musetalk.py`. Models keep their own licences, which are saved beside them in `models/`.
+
 ## Current limits
 
-- Caption timing is estimated from the pauses in your recording, so single words can be slightly early or late. Whisper timing is the next step.
-- Not built yet: avatar, background removal, thumbnails, rights records, music and the web screens. All remain required or planned in the PRD.
+- Caption timing is estimated from the pauses in the recording, so single words can be slightly early or late.
+- The presenter suits a front facing portrait and small head movements. Her lips stay slightly open in pauses.
+- Thumbnails, rights records, music and the web screens are planned in the PRD.
 - Voice recordings, videos, models and keys are kept out of git by `.gitignore`.
 
 ## Run the tests

@@ -1,0 +1,7 @@
+# PyTorch/CUDA and the existing MediaPipe installation are shared read-only.
+diffusers==0.30.2
+transformers==4.39.2
+tokenizers==0.15.2
+huggingface_hub==0.30.2
+accelerate==0.28.0
+numpy==2.2.6

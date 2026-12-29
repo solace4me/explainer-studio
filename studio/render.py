@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import captions, script, timing, voices
+from . import captions, doodles, presenter_clips, script, timing, voices
 from .media import AUDIO, RenderError, duration, ffmpeg, fingerprint, listen, need_ffmpeg
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -69,7 +69,49 @@ def scene_clip(project, build, scene, frames, brand, layout):
     return clip, False
 
 
-def render(project, names):
+def doodle_scene(project, build, scene, frames, brand, layout):
+    """A scene whose image is an .svg: the lines draw themselves, then move a little."""
+    drawing = (project / "assets" / scene.image).read_text(encoding="utf-8")
+    try:
+        rows = doodles.animate(drawing, layout["size"], layout["image_box"], frames, brand["fps"], brand["zoom"], scene.motion)
+    except (doodles.DoodleError, ValueError, IndexError, SyntaxError) as error:
+        raise RenderError(f"{scene.image} cannot be animated: {error}. Use its .png instead.")
+    background = brand["colours"]["background"][1:]
+    name = "scene_" + hashlib.sha256((rows + background).encode()).hexdigest()[:16]
+    clip = build / f"{name}.mp4"
+    if clip.exists():
+        return clip, True
+    (build / f"{name}.ass").write_text(rows, encoding="utf-8")
+    width, height = layout["size"]
+    part = clip.with_name("part_" + clip.name)
+    ffmpeg("-f", "lavfi", "-i", f"color=0x{background}:s={width}x{height}:r={brand['fps']}", "-vf",
+           f"format=rgb24,ass={name}.ass,format=yuv420p", "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast",
+           "-crf", "16", part, cwd=build)
+    part.replace(clip)
+    return clip, False
+
+
+def presenter_scene(build, clip, frames, brand, layout):
+    """Fit the presenter's clip to one scene: full screen when tall, centred when wide."""
+    key = json.dumps([fingerprint(clip), frames, brand["fps"], brand["colours"]["background"], layout["size"]])
+    made = build / f"scene_{hashlib.sha256(key.encode()).hexdigest()[:16]}.mp4"
+    if made.exists():
+        return made, True
+    width, height = layout["size"]
+    fit = "increase" if height > width else "decrease"
+    part = made.with_name("part_" + made.name)
+    ffmpeg("-i", clip, "-an", "-vf",
+           f"fps={brand['fps']},scale={width}:{height}:force_original_aspect_ratio={fit}:force_divisible_by=2:flags=lanczos,"
+           f"crop='min(iw,{width})':'min(ih,{height})',"
+           f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:0x{brand['colours']['background'][1:]},setsar=1,"
+           "tpad=stop=-1:stop_mode=clone,format=yuv420p",
+           "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", part)
+    part.replace(made)
+    return made, False
+
+
+def plan(project):
+    """Everything known before drawing: scenes, narration, word times and scene cuts."""
     need_ffmpeg()
     project = Path(project).resolve()
     brand = json.loads((ROOT / "brand" / "brand.json").read_text(encoding="utf-8"))
@@ -92,6 +134,13 @@ def render(project, names):
     cuts = [0] + [round(t * fps) for t in firsts[1:]] + [round(total * fps)]
     if any(b <= a for a, b in zip(cuts, cuts[1:])):
         raise RenderError("A scene has no time on screen. Check that the recording matches the script.")
+    return project, brand, scenes, voice, words, total, cuts, cloned
+
+
+def render(project, names):
+    project, brand, scenes, voice, words, total, cuts, cloned = plan(project)
+    build, exports, fps = project / "build", project / "exports", brand["fps"]
+    shown = presenter_clips.ready(project, scenes, voice, cuts, fps)
     headlines = [(cuts[i] / fps, cuts[i + 1] / fps, s.headline) for i, s in enumerate(scenes)]
 
     made = []
@@ -99,7 +148,13 @@ def render(project, names):
         layout = brand["formats"][name]
         reused, clips = 0, []
         for i, scene in enumerate(scenes):
-            clip, cached = scene_clip(project, build, scene, cuts[i + 1] - cuts[i], brand, layout)
+            frames = cuts[i + 1] - cuts[i]
+            if scene.presenter:
+                clip, cached = presenter_scene(build, shown[i], frames, brand, layout)
+            elif scene.image.lower().endswith(".svg"):
+                clip, cached = doodle_scene(project, build, scene, frames, brand, layout)
+            else:
+                clip, cached = scene_clip(project, build, scene, frames, brand, layout)
             clips.append(clip)
             reused += cached
         groups = captions.group(words, layout["caption"]["words"], layout["caption"]["chars"])

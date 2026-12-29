@@ -1,8 +1,9 @@
 """Read a project's script.md: scenes, their settings and their spoken lines."""
+import re
 from dataclasses import dataclass, field
 
 ROLES = ("hook", "story", "solution", "takeaway")
-SETTINGS = ("headline", "image", "motion")
+SETTINGS = ("headline", "image", "motion", "presenter")
 MOTIONS = ("in", "out", "none")
 
 
@@ -16,6 +17,7 @@ class Scene:
     headline: str = ""
     image: str = ""
     motion: str = "in"
+    presenter: str = ""
     lines: list = field(default_factory=list)
 
 
@@ -46,6 +48,8 @@ def parse(text):
     for i, scene in enumerate(scenes, 1):
         if not scene.lines:
             raise ScriptError(f"Scene {i} ({scene.role}) has no spoken text.")
+        if scene.presenter and not re.fullmatch(r"[a-z0-9_]+", scene.presenter):
+            raise ScriptError(f"Scene {i}: presenter must be a face name such as face_1.")
         if scene.motion not in MOTIONS:
             raise ScriptError(f"Scene {i}: motion must be one of: {', '.join(MOTIONS)}.")
     return title, scenes
