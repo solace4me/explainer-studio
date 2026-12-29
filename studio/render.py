@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from . import captions, doodles, presenter_clips, script, timing, voices
-from .media import AUDIO, RenderError, duration, ffmpeg, fingerprint, listen, need_ffmpeg
+from .media import AUDIO, RenderError, duration, ffmpeg, fingerprint, join, listen, need_ffmpeg
 
 ROOT = Path(__file__).resolve().parent.parent
 def find_voice(project):
@@ -163,10 +163,12 @@ def render(project, names):
         (build / f"{name}.ass").write_text(captions.ass(groups, total, headlines, brand, layout), encoding="utf-8")
         (build / f"{name}.txt").write_text("".join(f"file '{c.name}'\n" for c in clips), encoding="utf-8")
         target = exports / f"{project.name}_{name}{'_cloned' if cloned else ''}.mp4"
-        ffmpeg("-f", "concat", "-safe", "0", "-i", f"{name}.txt", "-i", voice, "-map", "0:v", "-map", "1:a:0",
-               "-vf", f"ass={name}.ass", "-af", f"loudnorm=I={brand['loudness_lufs']}:TP=-1.5:LRA=11",
-               "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", fps,
-               "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart", target, cwd=build)
+        silent = build / f"{name}_silent.mp4"
+        ffmpeg("-f", "concat", "-safe", "0", "-i", f"{name}.txt", "-an", "-vf", f"ass={name}.ass",
+               "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", fps, silent.name,
+               cwd=build, limit=max(300, round(total * 15)))
+        join(silent, voice, target, total, loudness=brand["loudness_lufs"])
+        silent.unlink()
         target.with_suffix(".srt").write_text(captions.srt(groups, total), encoding="utf-8")
         print(f"  {name}: {target} ({reused} of {len(scenes)} scenes reused)")
         made.append(target)

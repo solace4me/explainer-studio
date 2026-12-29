@@ -1,0 +1,11 @@
+text: *Fake* sister call
+presenter: face_1_braids
+image: svg/drawing_robot_to_voice_copy_warning.svg
+
+text: *AI* voice scam
+presenter: face_1_braids
+image: svg/drawing_money_to_clock_warning.svg
+
+text: Call feels *wrong*
+presenter: face_1_braids
+image: svg/drawing_hang_up_to_call_back_check.svg

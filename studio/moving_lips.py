@@ -7,13 +7,14 @@ import gc
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import time
 from pathlib import Path
 
-from .media import RenderError, ffmpeg, need_ffmpeg
+from .media import RenderError, ffmpeg, join, need_ffmpeg
 from .musetalk import MODEL_DIR, ROOT, frame_count, missing_models
 
 SIZE = 256
@@ -263,11 +264,13 @@ def render(video, audio, output, rest=False, delay=2, seed=1, mesh=None, make_fa
         return None if found is None else found[:, :2] * [frame.shape[1], frame.shape[0]]
 
     output.parent.mkdir(parents=True, exist_ok=True)
+    for left in output.parent.glob("lips-*"):  # from a run that was stopped
+        shutil.rmtree(left, ignore_errors=True)
     try:
         with tempfile.TemporaryDirectory(prefix="lips-", dir=output.parent) as folder:
             work = Path(folder)
             raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(audio), "-vn", "-ac", "1", "-ar", "16000",
-                                  "-f", "f32le", "-"], capture_output=True, check=True).stdout
+                                  "-f", "f32le", "-"], capture_output=True, check=True, stdin=subprocess.DEVNULL, timeout=60).stdout
             wav = np.frombuffer(raw, "<f4")
             n = frame_count(len(wav), 16000)
 
@@ -337,10 +340,7 @@ def render(video, audio, output, rest=False, delay=2, seed=1, mesh=None, make_fa
                     writer.wait()
                     raise
             finished = work / "finished.mp4"
-            ffmpeg("-i", silent, "-i", audio, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy",
-                   "-af", "loudnorm=I=-14:TP=-1.5", "-ar", "48000", "-c:a", "aac", "-b:a", "192k",
-                   "-t", str(n / 25), "-movflags", "+faststart",
-                   "-metadata", "comment=AI-generated presenter", finished)
+            join(silent, audio, finished, n / 25, "AI-generated presenter")
             finished.rename(output)
     finally:
         if detector is not None:

@@ -1,0 +1,11 @@
+text: *Fake* payment page
+presenter: face_1_braids
+image: svg/a_phone_with_a_6184.svg
+
+text: *Sticker* over code
+presenter: face_1_braids
+image: svg/a_confirmed_webpage_that_7921.svg
+
+text: QR code *trick*
+presenter: face_1_braids
+image: svg/a_phone_with_a_6184.svg

@@ -40,9 +40,16 @@ def jobs(project, scenes, voice, cuts, fps):
     return found
 
 
+def spoken_key(scenes, state):
+    """Changes only when her words, her look or the chosen voice takes change, not when a headline does."""
+    parts = [[s.presenter, s.lines] for s in scenes]
+    takes = sorted((k, v["chosen"]) for k, v in state["clips"].items())
+    return hashlib.sha256(json.dumps([METHOD, parts, state["use"], state["voice"], takes]).encode()).hexdigest()[:16]
+
+
 def ready(project, scenes, voice, cuts, fps):
     found = jobs(project, scenes, voice, cuts, fps)
     waiting = [str(j["scene"] + 1) for j in found if not j["clip"].exists()]
     if waiting:
-        raise RenderError(f"The presenter is not ready for scene {', '.join(waiting)}. Run her_video.bat first.")
+        raise RenderError(f"The presenter is not ready for scene {', '.join(waiting)}. Make her clips first, in the studio window or with her_video.bat.")
     return {j["scene"]: j["clip"] for j in found}

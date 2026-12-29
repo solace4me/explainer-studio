@@ -219,8 +219,10 @@ def visible(stroke, share, slide=0.0):
     reach = stroke.length * share
     if share <= 0:
         return []
+    if stroke.length < 0.01:  # a dot
+        return [stroke.points[:1]]
     if not stroke.dash:
-        return [stroke.points if share >= 1 else cut(stroke.points, 0, reach)]
+        return [stroke.points if share >= 1 else cut(stroke.points, 0, reach) or stroke.points[:1]]
     on, off = stroke.dash
     out, at = [], (slide % (on + off)) - (on + off)
     while at < reach:
@@ -329,3 +331,24 @@ def animate(text, size, box, frames, fps, zoom, motion):
                 rows.append(f"Dialogue: {n},{stamp(frame, fps)},{stamp(frame + 1, fps)},D,,0,0,0,,"
                             f"{{\\an7\\pos(0,0)\\p{FINE.bit_length()}\\1c{paint}}}{corners}{drawing(shapes)}")
     return "\n".join(rows) + "\n"
+
+
+def still(text, box, bold=1.0):
+    """The finished drawing as (colour, shapes) layers in pixels, for thumbnails."""
+    width, height, strokes = read(text)
+    xs = [p[0] for s in strokes for p in s.points]
+    ys = [p[1] for s in strokes for p in s.points]
+    pad = 12 * bold
+    x0, y0, x1, y1 = min(xs) - pad, min(ys) - pad, max(xs) + pad, max(ys) + pad
+    fit = min(box[2] / (x1 - x0), box[3] / (y1 - y0))
+    m = (fit, 0, 0, fit, box[0] + (box[2] - (x1 - x0) * fit) / 2 - x0 * fit, box[1] + (box[3] - (y1 - y0) * fit) / 2 - y0 * fit)
+    layers = []
+    for s in strokes:
+        shapes = []
+        for line in visible(s, 1.0):
+            line = [place(m, p) for p in line]
+            shapes += capsules(line, s.width * fit * bold / 2)
+            if s.filled:
+                shapes.append(line)
+        layers.append((s.colour, shapes))
+    return layers

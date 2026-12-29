@@ -42,21 +42,26 @@ def her_voice():
     return found[0].read_text(encoding="utf-8").strip()
 
 
-def main(project):
+def main(project, only=""):
+    """only: "face" makes just the presenter's clips, for the studio window."""
     project = Path(project).resolve()
     began = time.perf_counter()
     note(f"\n== {project.name} {time.strftime('%Y-%m-%d %H:%M')}")
-    note("Step 1 of 3: her voice")
-    _, scenes = render.load(project)
-    name = voices.load_state(project)["voice"] or her_voice()
-    stage(".venv", ROOT / "voice.py", "make", project, "--voice", name)
+    if not only:
+        note("Step 1 of 3: her voice")
+        _, scenes = render.load(project)
+        name = voices.load_state(project)["voice"] or her_voice()
+        stage(".venv", ROOT / "voice.py", "make", project, "--voice", name)
 
-    note("Step 2 of 3: her face")
+    note("Step 2 of 3: her face" if not only else "Preparing her speech")
     project, brand, scenes, voice, _, _, cuts, _ = render.plan(project)
     jobs = presenter_clips.jobs(project, scenes, voice, cuts, brand["fps"])
     for n, job in enumerate(jobs, 1):
         if job["clip"].exists():
             note(f"  Clip {n} of {len(jobs)} is already made.")
+            for made in (job["motion"], job["clip"]):
+                if made.exists():
+                    made.touch()  # marks it as the one in use now
             continue
         note(f"  Clip {n} of {len(jobs)}: head movement")
         if not job["motion"].exists():
@@ -64,6 +69,11 @@ def main(project):
         note(f"  Clip {n} of {len(jobs)}: lips")
         stage(".venv-musetalk", ROOT / "tools/her_clip.py", "lips", job["motion"], job["speech"], job["clip"])
 
+    (project / "presenter").mkdir(exist_ok=True)
+    (project / "presenter" / "made.txt").write_text(presenter_clips.spoken_key(scenes, voices.load_state(project)), encoding="utf-8")
+    if only:
+        note(f"Her {len(jobs)} clips are ready." if jobs else "No scene shows the presenter.")
+        return
     note("Step 3 of 3: the finished videos")
     for made in render.render(project, ["9x16", "16x9"]):
         note(f"  {made.name}")
@@ -73,7 +83,7 @@ def main(project):
 if __name__ == "__main__":
     LOG.parent.mkdir(exist_ok=True)
     try:
-        main(sys.argv[1] if len(sys.argv) > 1 else ROOT / "projects" / "video-03")
+        main(sys.argv[1] if len(sys.argv) > 1 else ROOT / "projects" / "video-03", *sys.argv[2:3])
     except (RenderError, script.ScriptError) as error:
         note(f"Stopped: {error}")
         sys.exit(1)

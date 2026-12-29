@@ -1,0 +1,32 @@
+{
+ "2ccb332fb74b": [
+  "phone",
+  "phone>phone_alert!warning",
+  "phone>envelope!check",
+  "phone_call>criminal!warning"
+ ],
+ "31abe7066e30": [
+  "phone_call>criminal!warning",
+  "criminal>robot!warning",
+  "phone_call!warning",
+  "phone>deepfake!warning"
+ ],
+ "b3cbd2d85e73": [
+  "money>clock!check",
+  "money!check",
+  "phone_call>money!cross",
+  "phone>payment_page!cross"
+ ],
+ "b02aa26a75ea": [
+  "phone_call>chart!check",
+  "phone_call!check",
+  "phone>phone_call!cross",
+  "phone!check"
+ ],
+ "13f8d5c13081": [
+  "clock>people!check",
+  "people>phone_call!check",
+  "clock!check",
+  "phone_call>shield!warning"
+ ]
+}

@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explainer Studio</title>
+<style>
+:root{--bg:#0b1b33;--side:#081528;--card:#122745;--line:#26416a;--ink:#f3f7ff;--soft:#a9bcd8;--cyan:#27d3f5;--gold:#ffd93b;--red:#ff9a8d;--green:#7fe3a5}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--cyan)}
+button:disabled{opacity:.45;cursor:default}
+button.main{background:var(--cyan);border-color:var(--cyan);color:#06121f;font-weight:600}
+button.small{padding:4px 10px;font-size:14px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+select,input,textarea{background:var(--side);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}
+textarea{width:100%;font:15px/1.55 Consolas,ui-monospace,monospace;resize:vertical}
+.app{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:100vh}
+aside{background:var(--side);padding:22px 14px;border-right:1px solid var(--line)}
+aside h1{font-size:19px;margin:0 8px 18px}
+aside button{display:block;width:100%;text-align:left;margin-bottom:6px;background:none;border-color:transparent}
+aside button.on{background:var(--card);border-color:var(--line)}
+aside button small{display:block;color:var(--soft);font-size:13px;line-height:1.35}
+aside .new{border:1px dashed var(--line);margin-top:14px;text-align:center}
+main{padding:26px 32px 60px;max-width:1180px;width:100%}
+h2{font-size:26px;line-height:1.25;margin:0 0 4px;text-wrap:balance}
+h3{font-size:20px;margin:0 0 4px}
+.soft{color:var(--soft)}
+.top{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;margin-bottom:20px}
+.steps{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-bottom:24px}
+.steps button{text-align:left;padding:10px 12px;min-width:0}
+.steps button.on{border-color:var(--cyan);background:#17335a}
+.steps b{display:block}
+.state{font-size:13px;color:var(--soft)}
+.state.ready{color:var(--green)}.state.todo,.state.old{color:var(--gold)}.state.problem{color:var(--red)}
+.how{border-left:3px solid var(--cyan);padding:2px 0 2px 14px;margin:0 0 20px;color:var(--soft);max-width:75ch}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:10px}
+.two{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:22px}
+.scene{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px}
+.scene .pic{width:84px;height:84px;border-radius:8px;background:var(--bg);object-fit:contain}
+.scene img.face{object-fit:cover;object-position:50% 38%}
+.scene p{margin:2px 0 8px;font-size:15px}
+.tag{color:var(--cyan);font-size:13px}
+.line{display:grid;grid-template-columns:28px minmax(0,1fr) 250px auto;gap:12px;align-items:center}
+audio{width:100%;height:36px}
+video,.thumb{width:100%;border-radius:8px;background:#000;display:block}
+.flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;max-width:760px}
+.flow img,.flow video{aspect-ratio:9/16;object-fit:cover;width:100%;border-radius:8px;background:#000}
+figure{margin:0}figcaption{font-size:14px;color:var(--soft);margin-top:6px}
+.videos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.6fr);gap:20px;align-items:start}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px;align-items:start}
+.thumbs.tall{grid-template-columns:repeat(auto-fill,minmax(140px,1fr));margin-top:16px}
+#job{position:sticky;bottom:0;background:var(--side);border:1px solid var(--line);border-radius:10px;margin-top:28px;padding:12px 16px}
+#job[hidden]{display:none}
+#job pre{margin:8px 0 0;max-height:190px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.5 Consolas,ui-monospace,monospace;color:var(--soft)}
+#job .row{margin:0;justify-content:space-between}
+#note{position:fixed;top:16px;right:16px;max-width:420px;background:#3a1c22;border:1px solid var(--red);border-radius:10px;padding:12px 16px;z-index:5}
+#note.good{background:#12352a;border-color:var(--green)}
+#note[hidden]{display:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.pair img{width:100%;aspect-ratio:5/4;object-fit:contain;background:var(--bg);border-radius:8px}.pair>div{grid-column:1/-1}
+summary{cursor:pointer;margin-top:10px;font-size:14px;color:var(--cyan)}
+.wish select{font-size:14px;padding:6px}
+.options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:10px}.options img{width:100%;background:var(--bg);border-radius:8px;display:block;margin-bottom:6px}
+.wish{display:flex;gap:8px;margin-top:8px}.wish input{flex:1;min-width:0;font-size:14px}
+.pick{display:block;cursor:pointer}.pick input{accent-color:var(--cyan)}
+.empty{border:1px dashed var(--line);border-radius:10px;padding:22px;color:var(--soft)}
+@media(max-width:900px){.app{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 50px}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}.two,.videos{grid-template-columns:1fr}.line{grid-template-columns:28px minmax(0,1fr)}.line audio,.line .acts{grid-column:2}}
+@media(max-width:480px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<div class="app">
+<aside><h1>Explainer Studio</h1><nav id="list" aria-label="Your videos"></nav><button class="new" id="new">New video</button></aside>
+<main>
+<div id="page"></div>
+<section id="job" hidden aria-live="polite"><div class="row"><strong id="jobname"></strong><span><button class="small" id="more">Hide details</button> <button class="small" id="stop">Stop</button></span></div><pre id="log"></pre></section>
+</main>
+</div>
+<div id="note" role="status" hidden></div>
+<script>
+"use strict";
+const TOKEN="__TOKEN__";
+const $=id=>document.getElementById(id);
+const STEPS=[["script","Script"],["voice","Voice"],["presenter","Presenter"],["video","Video"],["thumbnails","Thumbnails"],["description","Description"],["export","Export"]];
+const STATES={ready:"Ready",todo:"To do",old:"Needs updating",none:"Not used",problem:"Has a mistake"};
+let all=[],now=null,step="script",dirty=false,job={running:false,log:[]},wasRunning=false,seen=false,last=0,noteTimer=0;
+
+function el(tag,props={},...kids){
+  const e=document.createElement(tag);
+  for(const[k,v]of Object.entries(props)){
+    if(k.startsWith("on"))e.addEventListener(k.slice(2),v);
+    else if(k==="class")e.className=v;
+    else if(k in e&&k!=="list")e[k]=v;
+    else e.setAttribute(k,v);
+  }
+  e.append(...kids.flat(Infinity).filter(k=>k!==null&&k!==undefined&&k!==""));
+  return e;
+}
+function tell(text,good){const n=$("note");n.textContent=text;n.className=good?"good":"";n.hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>n.hidden=true,good?2500:9000)}
+async function get(url){const r=await fetch(url);const d=await r.json();if(!r.ok)throw Error(d.error||"Something went wrong.");return d}
+async function post(action,body={}){
+  const r=await fetch("/api/"+action,{method:"POST",headers:{"Content-Type":"application/json","X-Studio":TOKEN},body:JSON.stringify(body)});
+  const d=await r.json();if(!r.ok)throw Error(d.error||"Something went wrong.");return d;
+}
+const safely=f=>async(...a)=>{try{return await f(...a)}catch(e){tell(e instanceof TypeError?"The studio is not answering. Is the black window still open?":e.message)}};
+const leave=()=>!dirty||confirm("You have changes that are not saved. Leave without saving?");
+const open=safely(async name=>{now=await get("/api/project/"+encodeURIComponent(name));dirty=false;try{history.replaceState(0,"","#"+name)}catch{}draw()});
+const refresh=()=>now&&open(now.name);
+const save=safely(async(kind,text,quiet)=>{await post("save",{project:now.name,kind,text});dirty=false;if(!quiet)tell("Saved",true);await refresh();return true});
+const run=safely(async(name,extra={})=>{
+  if(dirty){tell("Save your changes first.");return}
+  await post("run",{project:now.name,step:name,...extra});await poll();
+});
+
+function side(){
+  $("list").replaceChildren(...all.map(p=>el("button",{class:now&&now.name===p.name?"on":"",onclick:()=>leave()&&open(p.name)},p.name,el("small",{},p.title))));
+}
+function draw(){
+  side();
+  const at=document.activeElement&&document.activeElement.id;
+  if(!now){$("page").replaceChildren(start());return}
+  const parts=[
+    el("div",{class:"top"},el("div",{},el("h2",{},now.title||now.name),el("div",{class:"soft"},now.name+(now.seconds?` · about ${now.seconds} seconds when spoken`:""))),
+      el("button",{class:"main go",disabled:job.running||!!now.error,onclick:()=>run("everything")},"Make everything")),
+    el("div",{class:"steps",role:"group","aria-label":"Steps"},STEPS.map(([id,label],i)=>{
+      const s=now.status[id]||"";
+      return el("button",{id:"step-"+id,class:step===id?"on":"","aria-pressed":String(step===id),onclick:()=>{if(leave()){dirty=false;step=id;draw()}}},el("b",{},`${i+1}. ${label}`),el("span",{class:"state "+s},STATES[s]||"Waiting"))})),
+    (now.error&&step!=="script")?el("div",{class:"empty"},"Fix the script first: "+now.error):VIEWS[step]()];
+  $("page").replaceChildren(...parts);
+  if(at&&$(at))$(at).focus();
+}
+const how=(title,text)=>el("div",{},el("h3",{},title),el("p",{class:"how"},text));
+const go=(label,name,extra)=>el("button",{class:"main go",disabled:job.running,onclick:()=>run(name,typeof extra==="function"?extra():extra)},label);
+const empty=text=>el("div",{class:"empty"},text);
+
+function editor(kind,rows,label){
+  const t=el("textarea",{rows,value:now[kind],spellcheck:true,"aria-label":label,oninput:()=>{dirty=t.value!==now[kind]},onkeydown:e=>{if((e.ctrlKey||e.metaKey)&&e.key==="s"){e.preventDefault();save(kind,t.value)}}});
+  return[t,el("div",{class:"row"},el("button",{onclick:()=>save(kind,t.value)},"Save"),el("span",{class:"soft"},"or press Ctrl and S"))];
+}
+function picture(s){
+  if(s.presenter)return el("img",{class:"pic face",src:"/face/"+s.presenter,alt:"The presenter"});
+  if(s.image){
+    const name=s.image.split("/").pop(),d=now.drawings.find(x=>x.name===name||x.name===name.replace(/\.\w+$/,".svg"));
+    if(d)return el("img",{class:"pic",src:d.picture,alt:"Drawing: "+nice(name)});
+  }
+  return el("div",{class:"pic"});
+}
+const nice=n=>n.replace(/\.\w+$/,"").replace(/_/g," ");
+function chooser(s,i){
+  const c=el("select",{"aria-label":"What scene "+(i+1)+" shows",disabled:job.running,onchange:safely(async()=>{
+    if(dirty){tell("Save the script first.");draw();return}
+    await post("show",{project:now.name,scene:i,value:c.value});await refresh()})},
+    el("option",{value:""},"Words only"),
+    el("optgroup",{label:"Presenter"},now.faces.map(f=>el("option",{value:"presenter:"+f},nice(f)))),
+    el("optgroup",{label:"Moving drawing"},now.drawings.map(d=>el("option",{value:"drawing:"+d.name},nice(d.name)))));
+  if(s.image&&!s.image.endsWith(".svg"))c.append(el("option",{value:"kept",disabled:true},nice(s.image)+" (still picture)"));
+  c.value=s.presenter?"presenter:"+s.presenter:s.image?(s.image.endsWith(".svg")?"drawing:"+s.image.split("/").pop():"kept"):"";
+  return c;
+}
+const VIEWS={
+  script(){
+    return el("div",{},how("Write the script","Each scene has a part in the story, a headline, and the words that are spoken, one sentence on each line. The software reads this file for every other step."),
+      now.error?el("div",{class:"card",style:"border-color:var(--red)"},now.error):null,
+      helper("Write headlines and find drawings","scenes",now.scenes.some(s=>!s.headline)?"Some scenes have no headline yet. The writing helper can fill them in and choose drawings for scenes that have none. Your own choices stay as they are.":"The writing helper can suggest new drawings for each scene. Your own choices stay as they are."),
+      el("div",{class:"two"},el("div",{},editor("script",26,"Script")),
+        el("div",{},now.scenes.map((s,i)=>el("div",{class:"card scene"},picture(s),el("div",{},el("span",{class:"tag"},`${i+1}. ${s.role}`),el("p",{},s.headline||"No headline"),chooser(s,i),wish(s,i)))))));
+  },
+  voice(){
+    const v=now.voice,c=el("select",{id:"voice","aria-label":"Voice"},v.names.map(n=>el("option",{value:n},n)),v.recording?el("option",{value:"recording"},"My own recording"):null);
+    c.value=v.use==="clone"?v.name:v.recording?"recording":(v.names[0]||"");
+    const cloned=v.use==="clone";
+    return el("div",{},how("Create the voice","The voice model reads each line on its own in the voice you choose. If one line sounds wrong, make only that line again. The older version is kept, so you can go back."),
+      el("div",{class:"row"},c,go("Create the voice","voice",()=>({voice:c.value}))),
+      !cloned&&v.recording?el("div",{class:"card"},el("p",{},"This video uses your own recording."),el("audio",{controls:true,preload:"none",src:v.recording})):null,
+      cloned||!v.recording?now.lines.map(l=>el("div",{class:"card line"},el("span",{class:"soft"},String(l.number)),el("span",{},l.text),
+        l.sound?el("audio",{controls:true,preload:"none",src:l.sound}):el("span",{class:"state todo"},"Not made yet"),
+        el("div",{class:"row acts",style:"margin:0"},l.sound?el("button",{class:"small go",disabled:job.running,onclick:()=>run("redo",{line:l.number})},"Try again"):null,
+          l.take>1?el("button",{class:"small go",disabled:job.running,onclick:()=>run("back",{line:l.number})},"Older"):null,
+          l.take<l.takes?el("button",{class:"small go",disabled:job.running,onclick:()=>run("next",{line:l.number})},"Newer"):null,
+          l.takes>1?el("span",{class:"soft"},`${l.take} of ${l.takes}`):null))):null);
+  },
+  presenter(){
+    const shown=now.scenes.filter(s=>s.presenter);
+    return el("div",{},how("Make the presenter speak","This happens in two stages. First her photo gets head movement and blinks that follow the voice. Then a second model redraws her lips in every frame to match the words. It takes about 3 minutes for each 5 second scene."),
+      shown.length?el("div",{class:"row"},go("Make her clips","presenter")):empty("No scene shows the presenter. In step 1, choose her for a scene, such as the first and the last."),
+      now.clips.map((c,i)=>el("div",{style:"margin-bottom:26px"},el("h3",{style:"font-size:17px;margin-bottom:8px"},`Clip ${i+1}`),el("div",{class:"flow"},
+        el("figure",{},el("img",{src:"/face/"+(shown[i]||shown[0]).presenter,alt:"The photo she starts from"}),el("figcaption",{},"1. Her photo")),
+        el("figure",{},el("video",{controls:true,preload:"metadata",src:c.motion}),el("figcaption",{},"2. Head movement and blinks")),
+        c.final?el("figure",{},el("video",{controls:true,preload:"metadata",src:c.final}),el("figcaption",{},"3. Lips matched to the words")):el("div",{class:"empty"},"The lips are not made yet.")))));
+  },
+  video(){
+    return el("div",{},how("Put the video together","The drawings draw themselves, the captions follow the voice, and everything is joined into a tall video for Shorts and Reels and a wide one for YouTube. Scenes that have not changed are reused."),
+      el("div",{class:"row"},go("Make the videos","video"),folder()),
+      now.videos.length?el("div",{class:"videos"},now.videos.map(v=>el("figure",{},el("video",{controls:true,preload:"metadata",src:v.video}),el("figcaption",{},v.name)))):empty("No finished video yet."));
+  },
+  thumbnails(){
+    const tall=t=>t.name.endsWith("9x16.jpg"),fig=t=>el("figure",{},el("img",{class:"thumb",src:t.picture,alt:t.name}),el("figcaption",{},t.name));
+    return el("div",{},how("Make the thumbnails","Each block of lines below is one version. Three to five words work best. Put stars around a word to make it yellow, such as *empty*. Leave the box blank to use the first headline."),
+      editor("thumbnail",9,"Thumbnail words"),
+      helper("Write new ideas and make them","thumbwords","The writing helper reads the script and writes three texts that make people curious. It replaces the words above and keeps the old ones in thumbnail_previous.txt."),
+      el("div",{class:"row"},go("Make the thumbnails","thumbnails"),folder()),
+      now.thumbnails.length?[el("div",{class:"thumbs"},now.thumbnails.filter(t=>!tall(t)).map(fig)),el("div",{class:"thumbs tall"},now.thumbnails.filter(tall).map(fig))]:empty("No thumbnails yet."));
+  },
+  description(){
+    const parts=now.description.split(/^## /m).filter(x=>x.trim()).map(x=>{const n=x.indexOf("\n");return[x.slice(0,n<0?x.length:n).trim(),n<0?"":x.slice(n).trim()]});
+    return el("div",{},how("Write the description",now.writer==="ready"?"The writing helper reads your whole script, then writes titles, a full description, a short caption and hashtags. Read it before you post, because AI can still get things wrong. The AI note is added by itself.":"Until the writing helper is set up, this only rearranges the words in your script."),
+      now.writer==="ready"?null:helper("","",""),
+      el("div",{class:"row"},go(now.description?"Write it again":"Write the description","description"),
+        ...parts.map(([title,text])=>el("button",{onclick:safely(async()=>{await navigator.clipboard.writeText(text);tell("Copied: "+title,true)})},"Copy "+title.charAt(0).toLowerCase()+title.slice(1)))),
+      now.description?editor("description",30,"Description"):empty("No description yet."));
+  }
+};
+VIEWS.export=function(){
+  const pairs=[...new Set(now.thumbnails.map(t=>Number(t.name.match(/_thumbnail_(\d+)_/)[1])))],late=["voice","presenter","video"].filter(s=>["old","todo"].includes(now.status[s]));
+  const picks=pairs.map((n,i)=>{const t=now.thumbnails.find(t=>t.name.includes(`_thumbnail_${n}_16x9`));return el("label",{class:"pick"},el("img",{class:"thumb",src:t?t.picture:"",alt:"Thumbnail "+n}),el("input",{type:"radio",name:"thumb",value:n,checked:i===0})," Thumbnail "+n)});
+  const save=(label,url,name)=>el("a",{href:url,download:name,style:"color:var(--cyan)"},label);
+  return el("div",{},how("Export the finished files","This collects everything you need to upload into one folder with clear names: both videos, both caption files, the thumbnail you choose, and the titles and description."),
+    now.videos.length?[
+      late.length?el("div",{class:"card",style:"border-color:var(--gold)"},"Something changed after the last video was made. Update step "+late.map(s=>STEPS.findIndex(x=>x[0]===s)+1).join(" and ")+" first, or you will export the older version."):null,
+      picks.length?[el("p",{},"Choose the thumbnail:"),el("div",{class:"thumbs"},picks)]:empty("There is no thumbnail yet. You can still export, or make one in step 5."),
+      el("div",{class:"row"},go("Export","export",()=>({thumbnail:Number((document.querySelector("input[name=thumb]:checked")||{value:1}).value)})),
+        now.exported?el("button",{onclick:safely(()=>post("folder",{project:now.name,which:"export"}))},"Open the exported folder"):null),
+      el("p",{class:"soft"},"They are saved in "+(now.exported?now.exported.folder:now.folder)),
+      now.exported?el("div",{class:"card"},el("strong",{},"In the folder"),now.exported.files.map(f=>el("div",{},f))):null,
+      el("p",{},"Or download one file: ",now.videos.flatMap((v,i)=>[i?" · ":"",save(v.name.includes("9x16")?"Tall video":"Wide video",v.video,v.name)]))
+    ]:empty("Make the video in step 4 first."));
+};
+function helper(label,name,text){
+  if(now.writer==="ready")return label?el("div",{class:"card"},el("p",{style:"margin:0 0 10px"},text),go(label,name)):null;
+  if(now.writer!=="download")return el("div",{class:"card"},"The writing helper needs the picture tool's model. Run person.bat once to download it.");
+  return el("div",{class:"card"},el("p",{style:"margin:0 0 10px"},"A writing helper can write headlines, thumbnail ideas and descriptions from your script. It is free and works on this laptop without the internet. The writing model is already here. It only needs a small engine."),
+    el("button",{class:"main go",disabled:job.running,onclick:safely(async()=>{
+      let size="";try{size=(await get("/api/enginesize")).size}catch{}
+      if(confirm(`Download the writing engine${size?" ("+size+" MB)":""} from llama.cpp's official page? It is saved inside your explainer-studio folder.`))await run("setup")})},"Set up the writing helper"));
+}
+const say=spec=>{const[a,m]=spec.split("!");return a.split(">").map(nice).join(" to ")+(m?" with a "+m+" sign":"")};
+const drawn=spec=>"/drawing/"+encodeURIComponent(spec);
+function wish(s,i){
+  if(s.presenter)return null;
+  const pick=value=>safely(async()=>{if(dirty){tell("Save the script first.");return}await post("show",{project:now.name,scene:i,value});await refresh()});
+  const card=(src,label,...buttons)=>el("div",{},el("img",{src,alt:label,title:label}),...buttons);
+  const names=(first)=>[first?null:el("option",{value:""},"nothing else"),...now.icons.map(n=>el("option",{value:n},nice(n)))].filter(Boolean);
+  const start=(s.ideas[0]||"idea").split("!"),pair=start[0].split(">");
+  const a=el("select",{"aria-label":"First object"},names(true)),b=el("select",{"aria-label":"Second object"},names(false)),
+    m=el("select",{"aria-label":"Sign"},el("option",{value:""},"no sign"),now.marks.map(x=>el("option",{value:x},x+" sign"))),view=el("img",{alt:"Your drawing",style:"width:100%;max-width:300px;background:var(--bg);border-radius:8px;display:block;margin:8px 0"});
+  const spec=()=>a.value+(b.value&&b.value!==a.value?">"+b.value:"")+(m.value?"!"+m.value:"");
+  a.value=pair[0];b.value=pair[1]||"";m.value=start[1]||"";
+  const look=()=>{view.src=drawn(spec())};[a,b,m].forEach(x=>x.addEventListener("change",look));look();
+  const box=el("input",{placeholder:"One simple object, such as an umbrella","aria-label":"AI drawing for scene "+(i+1),maxLength:300});
+  return el("div",{},el("div",{class:"soft",style:"font-size:14px;margin-top:10px"},"Drawings that fit these words:"),
+    el("div",{class:"options"},s.ideas.map(x=>card(drawn(x),say(x),el("button",{class:"small",onclick:pick("built:"+x)},"Use")))),
+    el("details",{},el("summary",{},"Build your own"),el("div",{class:"wish",style:"flex-wrap:wrap"},a,b,m),view,el("button",{class:"small",onclick:()=>pick("built:"+spec())()},"Use this")),
+    el("details",{open:s.options.length>0},el("summary",{},"Ask the picture AI for something else"),el("div",{class:"wish"},box,el("button",{class:"small go",disabled:job.running,onclick:()=>box.value.trim()?run("draw",{scene:i,idea:box.value.trim()}):tell("Describe the drawing in a few words first.")},"Draw it")),
+      s.options.length?el("div",{},el("p",{class:"soft",style:"font-size:14px;margin:8px 0 0"},"Left is what the AI drew. Right is the version that draws itself on screen."),s.options.map((o,n)=>el("div",{class:"pair"},
+        o.original?el("img",{src:o.original,alt:"AI drawing "+(n+1)+", original"}):null,el("img",{src:o.picture,alt:"AI drawing "+(n+1)+", traced"}),
+        el("div",{},el("button",{class:"small",onclick:pick("option:"+o.name)},"Use the moving one")," ",el("button",{class:"small",onclick:pick("still:"+o.name)},"Use the original, still"))))):null));
+}
+const folder=()=>el("button",{onclick:safely(()=>post("folder",{project:now.name}))},"Open the folder");
+
+function start(){
+  const taken=new Set(all.map(p=>p.name));let n=1;while(taken.has("video-"+String(n).padStart(2,"0")))n++;
+  const name=el("input",{id:"newname",value:"video-"+String(n).padStart(2,"0")}),text=el("textarea",{id:"newtext",rows:16,placeholder:"A short title\n\nThe opening that makes people stop.\n\nExplain what is happening.\n\nSay what to do instead.\n\nOne thing to do today."});
+  return el("div",{},el("h2",{},"New video"),el("p",{class:"soft",style:"max-width:70ch"},"Paste your text, with an empty line between parts. The first part becomes the opening, the last becomes the takeaway, and the one before it becomes the solution. You can change everything afterwards."),
+    el("p",{},el("label",{htmlFor:"newname"},"Name of the folder"),el("br"),name),el("p",{},el("label",{htmlFor:"newtext"},"Your script"),text),
+    el("button",{class:"main",onclick:safely(async()=>{await post("create",{name:name.value,text:text.value});all=await get("/api/projects");step="script";await open(name.value.trim())})},"Create the video"));
+}
+$("new").onclick=()=>{if(leave()){now=null;dirty=false;draw();$("newtext").focus()}};
+function fold(shut){$("log").hidden=shut;$("more").textContent=shut?"Show details":"Hide details"}
+$("more").onclick=()=>fold(!$("log").hidden);
+$("stop").onclick=safely(()=>post("stop"));
+
+async function poll(){
+  try{job=await get("/api/job")}catch{return}
+  const box=$("job");box.hidden=!job.step;
+  if(job.step){
+    const time=job.took>=60?`${Math.floor(job.took/60)} min ${job.took%60} s`:`${job.took} s`;
+    $("jobname").textContent=job.running?`Working on ${job.project} (${time})`:job.result==="done"?`Finished ${job.project} in ${time}`:`Stopped ${job.project} after ${time}`;
+    $("stop").hidden=!job.running;
+    const log=$("log"),low=log.scrollHeight-log.scrollTop-log.clientHeight<40;
+    log.textContent=job.log.join("\n");if(low)log.scrollTop=log.scrollHeight;
+  }
+  document.querySelectorAll(".go").forEach(b=>b.disabled=job.running||(!!now&&!!now.error));
+  const fresh=seen&&job.began!==last;last=job.began;  // a quick step can finish between two looks
+  if(job.running&&!wasRunning)fold(false);
+  if(!job.running&&job.result==="done"&&(wasRunning||!seen||fresh))fold(true);
+  seen=true;
+  if((wasRunning||fresh)&&!job.running){if(job.result!=="done")tell("That step stopped. The last lines at the bottom say why.");if(!dirty&&now&&now.name===job.project)refresh()}
+  wasRunning=job.running;
+}
+setInterval(poll,1000);
+addEventListener("beforeunload",e=>{if(dirty)e.preventDefault()});
+safely(async()=>{all=await get("/api/projects");const h=decodeURIComponent(location.hash.slice(1)),first=all.find(p=>p.name===h)||all[all.length-1];if(first)await open(first.name);else draw();poll()})();
+</script>
+</body>
+</html>

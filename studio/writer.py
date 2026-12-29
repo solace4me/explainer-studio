@@ -1,0 +1,345 @@
+"""A writing helper that runs on this computer and only works from the script.
+
+It uses the Qwen3 4B model that the picture tool already keeps in models/person,
+through the small llama.cpp engine. The engine is started for one request and
+then closed, so the graphics card is free for the other steps.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import time
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from . import describe, icons, script
+from .media import RenderError
+
+ROOT = Path(__file__).resolve().parent.parent
+MODEL = ROOT / "models" / "person" / "Qwen3-4B-Q4_K_S.gguf"
+ENGINE = ROOT / "models" / "writer"
+URL = "https://github.com/ggml-org/llama.cpp/releases/download/b7285/llama-b7285-bin-win-vulkan-x64.zip"
+SHA = "13d647012dfd10cc17359301bdb900af3076fa70f3236df0757a2985c11b4928"
+RULES = ("You write for short videos that teach everyday people about technology and online safety. Use plain, warm English "
+         "that a beginner understands. Use only facts that are in the script. Never add numbers, names, statistics, promises "
+         "or advice that the script does not give. Keep each piece of advice exactly as the script says it, including what to do before what. Do not use dashes, emojis or quotation marks.")
+
+
+def server():
+    return next(ENGINE.rglob("llama-server.exe"), None) or next(ENGINE.rglob("llama-server"), None)
+
+
+def state():
+    return "ready" if server() and MODEL.exists() else "download" if MODEL.exists() else "no model"
+
+
+def size():
+    """Ask the website how large the engine is, without downloading it."""
+    with urllib.request.urlopen(urllib.request.Request(URL, method="HEAD"), timeout=20) as reply:
+        return round(int(reply.headers.get("Content-Length") or 0) / 1e6)
+
+
+def setup():
+    if server():
+        return
+    ENGINE.mkdir(parents=True, exist_ok=True)
+    archive = ENGINE / "engine.zip"
+    print("Downloading the writing engine (llama.cpp, MIT licence)...", flush=True)
+    with urllib.request.urlopen(URL, timeout=60) as source, archive.open("wb") as target:
+        shutil.copyfileobj(source, target, 1 << 20)
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != SHA:
+        archive.unlink()
+        raise RenderError("The download did not match the expected file, so it was deleted. Nothing was installed.")
+    with zipfile.ZipFile(archive) as z:
+        z.extractall(ENGINE / "tool")
+    archive.unlink()
+    print("The writing helper is ready.", flush=True)
+
+
+class Writer:
+    """with Writer() as w: w.ask(...)"""
+
+    def __enter__(self):
+        if state() != "ready":
+            raise RenderError("The writing helper is not set up yet. Use the button in the studio window.")
+        print("Starting the writing helper...", flush=True)
+        for layers in ("99", "0"):  # graphics card first, processor if that fails
+            if self.start(layers):
+                return self
+        raise RenderError("The writing helper did not start. Details are in reports\\writer_log.txt.")
+
+    def start(self, layers):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self.address = f"http://127.0.0.1:{port}"
+        command = [server(), "-m", MODEL, "-c", "4096", "-ngl", layers, "--host", "127.0.0.1", "--port", port, "--jinja"]
+        if layers != "0":
+            listed = subprocess.run([str(server()), "--list-devices"], capture_output=True, text=True, errors="replace").stdout
+            card = re.search(r"^\s*(\w+): .*NVIDIA", listed, re.MULTILINE)
+            if card:  # laptops also list the slower built in graphics
+                command += ["-dev", card.group(1)]
+        (ROOT / "reports").mkdir(exist_ok=True)
+        self.log = (ROOT / "reports" / "writer_log.txt").open("w", encoding="utf-8")
+        self.process = subprocess.Popen([str(c) for c in command], cwd=server().parent, stdout=self.log, stderr=subprocess.STDOUT)
+        for _ in range(240):
+            if self.process.poll() is not None:
+                break
+            try:
+                with urllib.request.urlopen(self.address + "/health", timeout=2) as reply:
+                    if reply.status == 200:
+                        return True
+            except (urllib.error.URLError, OSError):
+                pass
+            time.sleep(0.5)
+        self.__exit__()
+        return False
+
+    def __exit__(self, *_):
+        if self.process.poll() is None:
+            self.process.terminate()
+            try:
+                self.process.wait(10)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+        self.log.close()
+
+    def ask(self, request, schema, attempt=0):
+        """One answer that fits the schema, or None if it was not complete."""
+        body = dict(messages=[dict(role="system", content=RULES), dict(role="user", content=request)],
+                    temperature=0.6 + 0.12 * attempt, top_p=0.9, seed=11 + attempt, max_tokens=900,
+                    chat_template_kwargs=dict(enable_thinking=False),
+                    response_format=dict(type="json_schema", json_schema=dict(name="answer", strict=True, schema=schema)))
+        call = urllib.request.Request(self.address + "/v1/chat/completions", json.dumps(body).encode(),
+                                      {"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(call, timeout=300) as reply:
+                text = json.load(reply)["choices"][0]["message"]["content"]
+            with (ROOT / "reports" / "writer_answers.txt").open("a", encoding="utf-8") as log:  # to see why something was refused
+                log.write(text + "\n\n")
+            return json.loads(re.sub(r"(?s)^.*</think>", "", text))
+        except (ValueError, KeyError, TypeError, IndexError):
+            return None
+        except (urllib.error.URLError, OSError) as error:
+            raise RenderError(f"The writing helper stopped answering: {error}")
+
+
+def collect(writer, request, schema, take, enough, tries=4):
+    """Ask several times and keep every good part, so one weak line never spoils the rest."""
+    kept = []
+    for attempt in range(tries):
+        for item in take(writer.ask(request, schema, attempt) or {}):
+            if item.lower().strip(".?!") not in [k.lower().strip(".?!") for k in kept]:
+                kept.append(item)
+        if len(kept) >= enough:
+            break
+    return kept[:enough]
+
+
+# Checks
+
+def tidy(text):
+    text = re.sub(r"\s*[\u2013\u2014]\s*", ", ", str(text)).replace("\u2019", "'").replace("\u201c", "").replace("\u201d", "")
+    return " ".join(text.replace('"', "").split())
+
+
+def invented(text, source):
+    """Numbers in the answer that the script never mentions."""
+    return [n for n in re.findall(r"\d[\d.,]*", text) if n.strip(".,") not in source]
+
+
+def told(title, scenes):
+    return f"Title: {title}\n" + "\n".join(f"Scene {n} ({s.role}): {' '.join(s.lines)}" for n, s in enumerate(scenes, 1))
+
+
+DANGLING = set("a an the on of to and or with your for in is are that this at by from but if as it its their our my".split())
+
+
+def good(text, low, high, source):
+    """A complete short phrase of the right length that adds no new numbers."""
+    parts = tidy(text).split()
+    return (low <= len(parts) <= high and parts[-1].strip(".,?!").lower() not in DANGLING and not invented(text, source))
+
+
+def listed(item, count, most=None):
+    return dict(type="array", items=item, minItems=count, maxItems=most or count)
+
+
+def block(**fields):
+    return dict(type="object", properties=fields, required=list(fields), additionalProperties=False)
+
+
+TEXT = dict(type="string")
+
+
+# Jobs
+
+def best_drawings(text, wanted, role=""):
+    """The helper's drawings and the ones found by plain word matching, best first."""
+    known = icons.mentioned(text)
+    choices = []
+    for spec in wanted + icons.suggest(text, role):
+        try:
+            spec = icons.suit(spec, text, role)
+        except icons.IconError:
+            continue
+        names, _ = icons.read(spec)
+        if spec not in choices and len(set(names)) == len(names):
+            choices.append(spec)
+    # An object that the scene really mentions counts most, and one it never mentions counts against.
+    return sorted(choices, key=lambda c: -sum(1 if n in known else -1.1 for n in icons.read(c)[0]))[:4]
+
+
+def scene_ideas(writer, title, scenes):
+    """A headline and drawings for each scene, asked one scene at a time."""
+    source, out, used = told(title, scenes), [], [s.headline.lower() for s in scenes if s.headline]
+    names = list(icons.ICONS)
+    drawing = block(first=dict(type="string", enum=names), second=dict(type="string", enum=["none", *names]),
+                    mark=dict(type="string", enum=["none", *icons.MARKS]))
+    schema = block(headlines=listed(TEXT, 5), drawings=listed(drawing, 3))
+    for n, scene in enumerate(scenes, 1):
+        spoken, idea, wanted = " ".join(scene.lines), dict(headline="", drawings=[]), []
+        for attempt in range(3):
+            answer = writer.ask(
+                f"The whole script, for context:\n{source}\n\nNow work only on scene {n}. Its words are: {spoken}\n\n"
+                "headlines: 5 different short titles for this scene, each 3 to 5 words long. Each is a complete thought about the main "
+                "point of this scene. Do not copy its first words. Good headlines from other videos: Your password is out. / One link, "
+                "big trouble. / Hang up and call back.\n"
+                "drawings: 3 different ways to show this scene with ready made icons. first is the object the scene starts with. second "
+                "is what it leads to, or none. mark is warning when the scene describes a danger, check when it gives advice, cross "
+                f"for something to stop, or none. Choose only objects that this scene talks about. Icons: {', '.join(names)}",
+                schema, attempt) or {}
+            for text in map(tidy, answer.get("headlines", [])):
+                text = text.rstrip(".")
+                if not idea["headline"] and good(text, 2, 6, source) and text.lower() not in used \
+                        and not spoken.lower().startswith(text.lower()):
+                    idea["headline"] = text
+            for row in answer.get("drawings", []):
+                pair = [row["first"]] + ([row["second"]] if row["second"] not in ("none", row["first"]) else [])
+                wanted.append(icons.write(pair, row["mark"]))
+            if idea["headline"] and wanted:
+                break
+        idea["drawings"] = best_drawings(spoken, wanted, scene.role)
+        used.append(idea["headline"].lower())
+        out.append(idea)
+    return out
+
+
+def thumbnail_ideas(writer, title, scenes):
+    source, marks = told(title, scenes), {}
+
+    def take(answer):
+        for row in answer.get("thumbnails", []):
+            text = tidy(row["text"])
+            if good(text, 2, 5, source) and text.lower().strip(".?!") != title.lower().strip(".?!"):
+                marks[text] = tidy(row["highlight"]).strip(".,?!").lower()
+                yield text
+
+    texts = collect(writer,
+        f"{source}\n\nWrite 8 different texts for the thumbnail picture. Each has 3 to 5 words, is a complete thought on its own, and "
+        "makes people curious about the danger or the result, while staying true to the script. Do not repeat the title. Good texts "
+        "from other videos: One text. Empty account. / Your password is out / Who is really calling?\n"
+        "highlight: the single strongest word in that text.",
+        block(thumbnails=listed(block(text=TEXT, highlight=TEXT), 8)), take, 3)
+    if not texts:
+        raise RenderError("The writing helper found no good thumbnail words this time. Try again, or write your own.")
+    out = []
+    for text in texts:
+        cores = [w.strip(".,?!") for w in text.split()]
+        chosen = next((c for c in cores if c.lower() == marks[text]), max(cores, key=len))
+        parts = text.split()
+        spot = cores.index(chosen)
+        parts[spot] = parts[spot].replace(chosen, f"*{chosen}*")
+        out.append(" ".join(parts))
+    return out
+
+
+def post(writer, title, scenes):
+    source = told(title, scenes)
+    titles = collect(writer,
+        f"{source}\n\ntitles: write 8 different titles for this video, each 5 to 10 words long. Say clearly what the viewer will learn "
+        "or avoid. No clickbait.", block(titles=listed(TEXT, 8)),
+        lambda a: [tidy(t) for t in a.get("titles", []) if good(t, 3, 14, source)], 4)
+    about = collect(writer,
+        f"{source}\n\ndescription: write one paragraph of about 80 words in complete sentences for posting this video. Start with the "
+        "problem the viewer has, say what the video explains, then say what to do, using the script's own advice.",
+        block(description=TEXT), lambda a: [tidy(a["description"])] if good(a.get("description", ""), 35, 170, source) else [], 1)
+    if not about:
+        raise RenderError("The writing helper could not write a full description this time. Try again.")
+    caption = collect(writer,
+        f"{source}\n\ncaption: write a caption of about 20 words for the short version of this video, ending with a question or one "
+        "thing to do.\nhashtags: 5 topics from the script, each 1 to 3 words, without the # sign.",
+        block(caption=TEXT, hashtags=listed(TEXT, 5)),
+        lambda a: [tidy(a["caption"]) + "|" + "|".join(a["hashtags"])] if good(a.get("caption", ""), 6, 50, source) else [], 1)
+    line, *topics = (caption or [" ".join(scenes[0].lines)])[0].split("|")
+    tags = []
+    for tag in [*(topics or [t[1:] for t in describe.hashtags(source)]), *describe.ALWAYS]:
+        tag = "#" + "".join(w[:1].upper() + w[1:] for w in re.findall(r"[A-Za-z0-9]+", str(tag)))
+        if 3 < len(tag) < 32 and tag.lower() not in [t.lower() for t in tags]:
+            tags.append(tag)
+    return dict(titles=titles, description=about[0], caption=line, tags=tags[:6])
+
+
+# Results in a project
+
+def keep_old(path, text):
+    if path.exists() and path.read_text(encoding="utf-8-sig").strip() not in ("", text.strip()):
+        path.replace(path.with_name(f"{path.stem}_previous{path.suffix}"))
+    path.write_text(text, encoding="utf-8")
+
+
+def words_key(scene):
+    return hashlib.sha256(" ".join(scene.lines).encode()).hexdigest()[:12]
+
+
+def ideas(project):
+    path = project / "ideas.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def fill_scenes(project, writer, use):
+    """Fill empty headlines, and give every scene without a picture a drawing. Your own choices stay."""
+    path = project / "script.md"
+    text = path.read_text(encoding="utf-8-sig")
+    title, scenes = script.parse(text)
+    saved = {k: v for k, v in ideas(project).items() if isinstance(v, list)}
+    found = scene_ideas(writer, title, scenes) if writer else \
+        [dict(headline="", drawings=icons.suggest(" ".join(s.lines), s.role)) for s in scenes]
+    for n, (scene, idea) in enumerate(zip(scenes, found)):
+        if not scene.headline and not idea["headline"] and writer:
+            print(f"  Scene {n + 1}: no good headline this time. Try again, or write your own.", flush=True)
+        elif not scene.headline and idea["headline"]:
+            text = script.change(text, n, {"headline": idea["headline"]})
+            print(f"  Scene {n + 1} headline: {idea['headline']}", flush=True)
+        saved[words_key(scene)] = idea["drawings"]
+        if not scene.presenter and not scene.image:
+            text = script.change(text, n, {"image": use(idea["drawings"][0])})
+            print(f"  Scene {n + 1} drawing: {idea['drawings'][0].replace('_', ' ').replace('>', ' to ').replace('!', ', ')}", flush=True)
+    path.write_text(text, encoding="utf-8")
+    (project / "ideas.json").write_text(json.dumps(saved, indent=1), encoding="utf-8")
+
+
+def fill_thumbnails(project, writer):
+    title, scenes = script.parse((project / "script.md").read_text(encoding="utf-8-sig"))
+    face = next((s.presenter for s in scenes if s.presenter), "")
+    pictures = [s.image for s in scenes if s.image.endswith(".svg")]
+    parts = []
+    for n, text in enumerate(thumbnail_ideas(writer, title, scenes)):
+        print(f"  {text}", flush=True)
+        picture = pictures[n % len(pictures)] if pictures else ""
+        parts.append("\n".join([f"text: {text}"] + ([f"presenter: {face}"] if face else []) + ([f"image: {picture}"] if picture else [])))
+    keep_old(project / "thumbnail.txt", "\n\n".join(parts) + "\n")
+
+
+def fill_description(project, writer):
+    title, scenes = script.parse((project / "script.md").read_text(encoding="utf-8-sig"))
+    new, note = post(writer, title, scenes), describe.disclosure(project, scenes)
+    for t in new["titles"]:
+        print(f"  {t}", flush=True)
+    keep_old(project / "description.txt", describe.layout(
+        [title, *new["titles"]], [new["description"], note, " ".join(new["tags"])], [new["caption"], note, " ".join(new["tags"][:3])]))

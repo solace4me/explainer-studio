@@ -31,6 +31,11 @@ class DoodleTests(unittest.TestCase):
             spans = sorted({tuple(r.split(",")[1:3]) for r in rows.splitlines() if r.startswith("Dialogue")})
             self.assertTrue(all(a[1] == b[0] for a, b in zip(spans, spans[1:])))
 
+    def test_dots_without_length_can_be_animated(self):
+        dots = '<svg viewBox="0 0 100 80"><path stroke-width="6" d="M10 10L10 10"/><path stroke-width="6" d="M40 40"/><path d="M5 5L60 60"/></svg>'
+        rows = doodles.animate(dots, [1080, 1920], [90, 430, 900, 800], 60, 30, 0.06, "in")
+        self.assertEqual(rows.splitlines()[-1].count("m "), 2 + 3)
+
     def test_unknown_things_are_refused(self):
         with self.assertRaises(doodles.DoodleError):
             doodles.read('<svg viewBox="0 0 9 9"><path d="M0 0C1 1 2 2 3 3"/></svg>')

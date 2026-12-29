@@ -1,0 +1,10 @@
+text: Fake *bank* text?
+presenter: face_1_office
+image: svg/phone_alert.svg
+
+text: Don't *tap* that link
+presenter: face_1_braids
+image: svg/hooked_link.svg
+
+text: One text. *Empty* account.
+presenter: face_1_office

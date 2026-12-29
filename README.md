@@ -10,7 +10,19 @@ The full plan is in `docs/Content_Creation_Software_PRD_V2.pdf`.
 
 No Python packages are needed to make videos from a recording. Double click `check_laptop.bat` to see what you already have. It installs nothing and saves its results in `reports/laptop.txt`.
 
-## Make a video
+## The studio window
+
+Double click `studio.bat`. The studio opens in your browser and shows seven steps for each video: script, voice, presenter, video, thumbnails, description and export. Every step explains what it does, shows its progress and lets you check the result. **Make everything** runs them all. Keep the black window open while you work.
+
+**Writing helper.** It writes headlines, thumbnail ideas, titles and descriptions from your script, on this computer. It uses the Qwen3 4B model that `person.bat` downloads, and a small engine ([llama.cpp](https://github.com/ggml-org/llama.cpp), 32 MB) that the window offers to download. Always read what it writes.
+
+**New drawings.** In step 1, every scene gets suggestions made from the hand made icons in `studio/icons.py`, such as a QR sticker leading to a payment page with a warning sign. You can also build your own from two icons and a sign. For anything else, the picture AI can try, and its picture is traced into lines.
+
+**Export.** Collects the finished files in `Videos\Explainer Studio` with clear names.
+
+The page is served only to your own computer. The other `.bat` files still work on their own.
+
+## Make a video without the window
 
 1. Edit `projects/video-01/script.md`.
 2. Record yourself reading the script, in order. Save it in `projects/video-01/assets/` as `voice.m4a`, `voice.wav` or `voice.mp3`.
@@ -50,6 +62,16 @@ Colours, font, caption size and layout live in `brand/brand.json` and apply to e
 
 If a scene's `image:` is an `.svg` file, its lines draw themselves on screen. A `.png` stays still. Add `data-move="shake"`, `pulse`, `bob` or `march` to a group or shape in the SVG to keep it moving afterwards. `projects/video-03/assets/svg/` has examples.
 
+## Thumbnails
+
+Double click `thumbnails.bat`, or drag a project folder onto it. The pictures appear in the project's `exports` folder, in wide and tall sizes. To choose the words, write `thumbnail.txt` in the project folder. Each block of lines is one version, and a word inside `*stars*` is highlighted:
+
+```
+text: Fake *bank* text?
+presenter: face_1_office
+image: svg/phone_alert.svg
+```
+
 ## The presenter
 
 Write `presenter: face_1_office` in a scene, instead of `image:`, to show the presenter speaking. The name is a picture in `private/person/faces/`. Then drag the project folder onto `her_video.bat`. It makes her voice, her head movement and blinks, her lips, and the finished videos. Finished steps are kept, so it can be run again after a stop.
@@ -64,7 +86,7 @@ The head movement comes from Ampixa talkinghead and the lips from [MuseTalk 1.5]
 
 - Caption timing is estimated from the pauses in the recording, so single words can be slightly early or late.
 - The presenter suits a front facing portrait and small head movements. Her lips stay slightly open in pauses.
-- Thumbnails, rights records, music and the web screens are planned in the PRD.
+- Rights records, music, the presenter over a drawing, and word level caption timing are planned in the PRD.
 - Voice recordings, videos, models and keys are kept out of git by `.gitignore`.
 
 ## Run the tests
