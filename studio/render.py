@@ -88,6 +88,7 @@ def doodle_scene(project, build, scene, frames, brand, layout):
            f"format=rgb24,ass={name}.ass,format=yuv420p", "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast",
            "-crf", "16", part, cwd=build)
     part.replace(clip)
+    (build / f"{name}.ass").unlink()  # several MB, and only needed while drawing
     return clip, False
 
 

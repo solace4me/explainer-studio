@@ -6,6 +6,10 @@
     "Her long black braids are tied back neatly",
     "Her short natural black curls are neatly shaped"
   ],
+  "hairstyles": {
+    "cornrows": "She now has neat, thin cornrows braided straight back from her hairline and gathered into a low bun behind her neck.",
+    "braided_bun": "She now has small, neat box braids, all pulled back off her face and gathered into a low bun behind her neck."
+  },
   "photo": "She faces the camera directly with her mouth closed in a gentle smile and her eyes open. Head and upper body, centred, with space above her head. Plain light grey background, soft even light, sharp focus, natural skin texture. No text, no jewellery except small earrings.",
   "outfits": {
     "blazer": "a navy blazer over a plain white top",

@@ -4,6 +4,7 @@
   person.py setup      download the picture tool and model
   person.py faces      make four faces to choose from
   person.py outfits 2  dress face 2 in every outfit
+  person.py hair face_1_office   try the hairstyles on one picture
   person.py relax 2    make a version of face 2 that is not smiling, for speaking
 
 Pictures go to private/person/. The look is described in brand/person.json.
@@ -135,6 +136,28 @@ def outfits(number):
     print(f"\nLook at the outfits in {folder}")
 
 
+def hair(name, tries=3):
+    """Try every hairstyle a few times, because some results change her face a little."""
+    face = OUT / "faces" / f"{name}.png"
+    if not face.exists():
+        raise Stop(f"There is no picture called {name}.")
+    folder = OUT / f"hair_{name}"
+    styles = look()["hairstyles"]
+    for style, words in styles.items():
+        note(f"Hairstyle: {style}")
+        for _ in range(tries):
+            n = 1
+            while (folder / f"{style}_{n}.png").exists():
+                n += 1
+            draw(f"Change only the woman's hair. {words} Her whole face, forehead, ears and cheeks stay clear of hair. "
+                 "Keep exactly the same woman, face, skin, closed lips, calm expression, earrings, clothes, pose, "
+                 "lighting, framing and blurred office background.", folder / f"{style}_{n}.png",
+                 random.randrange(1, 2**31), face)
+    print(f"\nLook at the hairstyles in {folder}\nTell Claude which one still looks most like her.")
+    if os.name == "nt":
+        os.startfile(folder)
+
+
 def relax(number):
     """The speaking tool adds lip movement to the photo, so a smile would stay in every word."""
     face = OUT / "faces" / f"face_{number}.png"
@@ -157,7 +180,8 @@ def menu():
         setup()
     while True:
         print("\nEXPLAINER STUDIO: PRESENTER\n  1. Make four faces to choose from\n"
-              "  2. Dress one face in every outfit\n  0. Close")
+              "  2. Dress one face in every outfit\n"
+              "  3. Try braids on the presenter\n  0. Close")
         choice = input("Choose: ").strip()
         try:
             if choice == "0":
@@ -166,6 +190,8 @@ def menu():
                 faces()
             elif choice == "2":
                 outfits(input("Which face? Number: ").strip())
+            elif choice == "3":
+                hair("face_1_office")
         except Stop as error:
             note(f"\nStopped: {error}")
 
@@ -183,6 +209,8 @@ if __name__ == "__main__":
             faces()
         elif sys.argv[1] == "outfits" and len(sys.argv) == 3:
             outfits(sys.argv[2])
+        elif sys.argv[1] == "hair" and len(sys.argv) == 3:
+            hair(sys.argv[2])
         elif sys.argv[1] == "relax" and len(sys.argv) == 3:
             relax(sys.argv[2])
         else:
