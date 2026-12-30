@@ -1,0 +1,8 @@
+text: *Empty* account
+image: svg/drawing_phone_call_to_criminal.svg
+
+text: Your password is *out*
+image: svg/drawing_lock_to_login_page_warning.svg
+
+text: Who is *really* calling?
+image: svg/drawing_bank_to_phone_call_warning.svg

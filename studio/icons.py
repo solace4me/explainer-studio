@@ -63,7 +63,7 @@ ICONS = {
     "deepfake": ("deepfake deepfakes face faces", '<circle cx="0" cy="-6" r="76"/><path stroke-width="16" d="M-28-24h1M28-24h1"/><path d="M-28 26q28 24 56 0"/><path ~g d="M-98-52v-42h42M98-52v-42h-42M-98 46v42h42M98 46v42h-42"/>'),
     "microphone": ("microphone recording sound audio", '<rect ~c x="-32" y="-98" width="64" height="116" rx="32"/><path d="M-60-10q0 60 60 60q60 0 60-60M0 50v42M-34 92h68"/>'),
     "robot": ("ai robot chatbot artificial intelligence machine", '<rect x="-70" y="-46" width="140" height="118" rx="18"/><path d="M0-46v-28M-70 2h-24v28h24M70 2h24v28h-24M-26 46h52"/><path ~c stroke-width="21" d="M-28 8h1M28 8h1"/><circle ~g cx="0" cy="-86" r="11"/>'),
-    "idea": ("idea learn tip remember simple know", '<path ~g d="M-26 46q0-24-20-44a62 62 0 1 1 92 0q-20 20-20 44z"/><path d="M-24 68h48M-14 90h28"/>'),
+    "idea": ("idea learn tip remember simple", '<path ~g d="M-26 46q0-24-20-44a62 62 0 1 1 92 0q-20 20-20 44z"/><path d="M-24 68h48M-14 90h28"/>'),
     "wifi": ("wifi network networks connection hotspot", '<path ~c d="M-94-22q94-84 188 0M-60 16q60-52 120 0M-28 52q28-24 56 0"/><path stroke-width="17" d="M0 80h1"/>'),
     "cloud": ("cloud backup backups", '<path d="M-56 56a42 42 0 0 1-6-83a62 62 0 0 1 118-10a47 47 0 0 1 6 93z"/><path ~c d="M0 34v-50M-22 4L0-18L22 4"/>'),
     "server": ("server servers database company companies", "".join(f'<rect x="-84" y="{y}" width="168" height="50" rx="10"/><path ~c stroke-width="13" d="M-56 {y + 25}h1M-34 {y + 25}h1"/><path d="M10 {y + 25}h46"/>' for y in (-88, -25, 38))),
@@ -149,7 +149,7 @@ def mentioned(text):
     """Icons whose words are in the text, in the order they appear. Special ones win over general ones."""
     # What people should not do is left out when the text also says what to do.
     parts = re.split(r"(?<=[.?!])\s+", text)
-    wanted = [p for p in parts if not re.search(r"\b(do not|don't|never)\b", p.lower())]
+    wanted = [p for p in parts if not re.match(r"(so,? |and |but |then |please |you should )*(do not|don't|never)\b", p.lower())]
     found = {}
     for name, (hints, _) in ICONS.items():
         places = heard(" ".join(wanted or parts), hints.split())

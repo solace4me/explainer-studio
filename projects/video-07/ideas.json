@@ -1,0 +1,32 @@
+{
+ "877b24c09f27": [
+  "eye>wifi",
+  "eye",
+  "wifi>login_page",
+  "wifi>criminal"
+ ],
+ "374706d1c95f": [
+  "wifi",
+  "wifi>login_page",
+  "phone>criminal",
+  "text_message>payment_page"
+ ],
+ "295ac2a747fc": [
+  "login_page>criminal!warning",
+  "wifi>login_page!warning",
+  "wifi!warning",
+  "phone>password!warning"
+ ],
+ "cb600b15b33f": [
+  "wifi>phone!check",
+  "phone>leaked_list!check",
+  "wifi!check",
+  "wifi>phone_call!check"
+ ],
+ "c381f1f35a94": [
+  "wifi>phone!check",
+  "wifi!check",
+  "phone>phone_alert!cross",
+  "phone>lock!check"
+ ]
+}

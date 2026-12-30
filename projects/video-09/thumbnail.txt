@@ -1,0 +1,11 @@
+text: Hackers *know* your phone
+presenter: face_1_office
+image: svg/drawing_update_to_criminal_warning.svg
+
+text: Your update is a *trap*
+presenter: face_1_office
+image: svg/drawing_phone_to_camera_warning.svg
+
+text: Your phone is *open*
+presenter: face_1_office
+image: svg/drawing_wifi_to_phone_check.svg

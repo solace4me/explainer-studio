@@ -1,0 +1,32 @@
+{
+ "68f144a1f26c": [
+  "briefcase>payment_page",
+  "briefcase",
+  "text_message>payment_page",
+  "laptop>money"
+ ],
+ "373faf7770ff": [
+  "idea>briefcase!warning",
+  "idea!warning",
+  "phone>text_message!warning",
+  "text_message>criminal!warning"
+ ],
+ "f6fe0a34aa8a": [
+  "money",
+  "phone>money",
+  "text_message>empty_wallet",
+  "payment_page>criminal"
+ ],
+ "7eb0c046087b": [
+  "website>call_back!check",
+  "magnifier>server!check",
+  "server>call_back!check",
+  "magnifier!check"
+ ],
+ "dc3bd0c5ede5": [
+  "idea!check",
+  "money>empty_wallet!cross",
+  "phone>phone_alert!check",
+  "laptop>lock!check"
+ ]
+}

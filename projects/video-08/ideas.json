@@ -1,0 +1,32 @@
+{
+ "bf5fc584fd18": [
+  "phone_call>bank",
+  "phone_call",
+  "phone_call>criminal",
+  "phone>phone_alert"
+ ],
+ "2674d5a2d00c": [
+  "lock>criminal!warning",
+  "lock>login_page!warning",
+  "login_page>criminal!warning",
+  "lock!warning"
+ ],
+ "3ee6c546cfb5": [
+  "phone_call>criminal!warning",
+  "bank>phone_call!warning",
+  "bank!warning",
+  "phone>criminal!warning"
+ ],
+ "f2114f27c4cc": [
+  "hang_up>call_back!check",
+  "call_back>bank!check",
+  "hang_up!check",
+  "phone>call_back!cross"
+ ],
+ "3eea77efc948": [
+  "people>secret_word!check",
+  "people!check",
+  "lock>secret_word!check",
+  "phone_call>hang_up!cross"
+ ]
+}

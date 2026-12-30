@@ -1,0 +1,32 @@
+{
+ "d4f8c99150a1": [
+  "update>phone",
+  "update",
+  "phone>phone_alert",
+  "phone>bell"
+ ],
+ "011d364f6691": [
+  "update>criminal!warning",
+  "update!warning",
+  "phone>phone_alert!warning",
+  "phone>camera!warning"
+ ],
+ "665ef5b6e8ac": [
+  "phone>camera!warning",
+  "criminal>phone!warning",
+  "criminal!warning",
+  "phone>phone_alert!warning"
+ ],
+ "76661be77dc0": [
+  "wifi>phone!check",
+  "phone>app!check",
+  "app>update!check",
+  "phone!check"
+ ],
+ "0eee060efbae": [
+  "phone>shield!check",
+  "update>phone!check",
+  "update!check",
+  "bell>lock!check"
+ ]
+}

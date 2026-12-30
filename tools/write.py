@@ -21,14 +21,22 @@ if __name__ == "__main__":
             writer.setup()
         else:
             project = Path(sys.argv[2]).resolve()
-            with writer.Writer() as helper:
-                print("Reading the script and writing...", flush=True)
+            draw = lambda spec: window.built(project, spec)
+            try:
+                with writer.Writer() as helper:
+                    print("Reading the script and writing...", flush=True)
+                    if kind == "scenes":
+                        writer.fill_scenes(project, helper, draw)
+                    elif kind == "thumbnails":
+                        writer.fill_thumbnails(project, helper)
+                    elif kind == "description":
+                        writer.fill_description(project, helper)
+            except RenderError as problem:  # the helper itself failed: go on without it instead of stopping everything
+                print(f"  {problem}\n  Going on without the writing helper.", flush=True)
                 if kind == "scenes":
-                    writer.fill_scenes(project, helper, lambda spec: window.built(project, spec))
-                elif kind == "thumbnails":
-                    writer.fill_thumbnails(project, helper)
-                elif kind == "description":
-                    writer.fill_description(project, helper)
+                    writer.fill_scenes(project, None, draw)
+                elif kind == "description" and not (project / "description.txt").exists():
+                    window.describe.save(project, *script.parse((project / "script.md").read_text(encoding="utf-8-sig")))
             print("Saved. Please read it before you use it.", flush=True)
     except (RenderError, script.ScriptError, OSError) as error:
         sys.exit(f"Stopped: {error}")

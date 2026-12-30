@@ -1,0 +1,11 @@
+text: Free WiFi is a *trap*
+presenter: face_1_braids
+image: svg/drawing_person_to_wifi.svg
+
+text: Fake network *ahead*
+presenter: face_1_braids
+image: svg/drawing_login_page_to_criminal_warning.svg
+
+text: Login page *lies*
+presenter: face_1_braids
+image: svg/drawing_wifi_to_phone_check.svg

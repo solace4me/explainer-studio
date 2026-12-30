@@ -47,8 +47,23 @@ class WriterTests(unittest.TestCase):
         texts = [v["text"] for v in thumbnails.read(self.project, self.scenes)]
         self.assertEqual([t.replace("*", "") for t in texts], ["Do not scan", "Who made this code?", "Stickers can steal"])
         self.assertTrue(all(t.count("*") == 2 for t in texts))
-        with self.assertRaises(RenderError):
-            writer.fill_thumbnails(self.project, Canned(rows("Scan")))
+        before = (self.project / "thumbnail.txt").read_text(encoding="utf-8")
+        writer.fill_thumbnails(self.project, Canned(rows("Scan")))  # nothing good: the old words stay and nothing stops
+        self.assertEqual((self.project / "thumbnail.txt").read_text(encoding="utf-8"), before)
+
+    def test_a_finished_sentence_may_end_with_any_word(self):
+        self.assertTrue(writer.good("A real job pays you, and you do not pay for it.", 5, 20, ""))
+        self.assertTrue(writer.good("Is this the one you signed in with?", 5, 20, ""))
+        self.assertFalse(writer.good("Check the link on the", 2, 6, ""))
+
+    def test_a_weak_description_never_stops_the_work(self):
+        weak = Canned(dict(titles=[], description="Too short.", caption="", hashtags=[]))
+        writer.fill_description(self.project, weak)
+        saved = (self.project / "description.txt").read_text(encoding="utf-8")
+        self.assertIn("Look twice before you scan.", saved)
+        (self.project / "description.txt").write_text("My own words", encoding="utf-8")
+        writer.fill_description(self.project, weak)
+        self.assertEqual((self.project / "description.txt").read_text(encoding="utf-8"), "My own words")
 
     def test_description_is_checked_and_gets_the_ai_note(self):
         text = "That code on the wall may not be what it seems. " * 6
@@ -71,6 +86,8 @@ class WriterTests(unittest.TestCase):
                 icons.build(bad)
 
     def test_drawings_follow_the_words(self):
+        fake = "Did you know that the job could be fake? Scammers send job offers by text message to people who never applied."
+        self.assertEqual(icons.mentioned(fake), ["briefcase", "criminal", "text_message", "people"])
         self.assertIn("magnifier>web_address!check", icons.suggest("Check the web address before you type.", "solution"))
         self.assertEqual(icons.suggest("So, hang up. Call your sister back on the number you have.", "solution")[0], "hang_up>call_back!check")
         self.assertEqual(writer.best_drawings("They ask for money fast.", ["money>clock!check"], "story")[0], "money>clock!warning")

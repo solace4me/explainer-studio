@@ -157,13 +157,15 @@ def told(title, scenes):
     return f"Title: {title}\n" + "\n".join(f"Scene {n} ({s.role}): {' '.join(s.lines)}" for n, s in enumerate(scenes, 1))
 
 
-DANGLING = set("a an the on of to and or with your for in is are that this at by from but if as it its their our my".split())
+DANGLING = set("a an the on of to and or with your for in is are at by from but if as its their our my".split())
 
 
 def good(text, low, high, source):
     """A complete short phrase of the right length that adds no new numbers."""
     parts = tidy(text).split()
-    return (low <= len(parts) <= high and parts[-1].strip(".,?!").lower() not in DANGLING and not invented(text, source))
+    if not low <= len(parts) <= high or invented(text, source):
+        return False
+    return parts[-1][-1] in ".?!" or parts[-1].strip(",").lower() not in DANGLING  # a finished sentence may end with any word
 
 
 def listed(item, count, most=None):
@@ -210,6 +212,7 @@ def scene_ideas(writer, title, scenes):
                 "headlines: 5 different short titles for this scene, each 3 to 5 words long. Each is a complete thought about the main "
                 "point of this scene. Do not copy its first words. Good headlines from other videos: Your password is out. / One link, "
                 "big trouble. / Hang up and call back.\n"
+                "Never let a headline sound like advice to do the dangerous thing.\n"
                 "drawings: 3 different ways to show this scene with ready made icons. first is the object the scene starts with. second "
                 "is what it leads to, or none. mark is warning when the scene describes a danger, check when it gives advice, cross "
                 f"for something to stop, or none. Choose only objects that this scene talks about. Icons: {', '.join(names)}",
@@ -259,6 +262,9 @@ def thumbnail_ideas(writer, title, scenes):
     return out
 
 
+ADVICE = "Repeat advice in the script's own words, and never change who does something or whose number, account or code it is."
+
+
 def post(writer, title, scenes):
     source = told(title, scenes)
     titles = collect(writer,
@@ -267,13 +273,13 @@ def post(writer, title, scenes):
         lambda a: [tidy(t) for t in a.get("titles", []) if good(t, 3, 14, source)], 4)
     about = collect(writer,
         f"{source}\n\ndescription: write one paragraph of about 80 words in complete sentences for posting this video. Start with the "
-        "problem the viewer has, say what the video explains, then say what to do, using the script's own advice.",
+        "problem the viewer has, say what the video explains, then say what to do, using the script's own advice. " + ADVICE,
         block(description=TEXT), lambda a: [tidy(a["description"])] if good(a.get("description", ""), 35, 170, source) else [], 1)
     if not about:
         raise RenderError("The writing helper could not write a full description this time. Try again.")
     caption = collect(writer,
         f"{source}\n\ncaption: write a caption of about 20 words for the short version of this video, ending with a question or one "
-        "thing to do.\nhashtags: 5 topics from the script, each 1 to 3 words, without the # sign.",
+        f"thing to do. {ADVICE}\nhashtags: 5 topics from the script, each 1 to 3 words, without the # sign.",
         block(caption=TEXT, hashtags=listed(TEXT, 5)),
         lambda a: [tidy(a["caption"]) + "|" + "|".join(a["hashtags"])] if good(a.get("caption", ""), 6, 50, source) else [], 1)
     line, *topics = (caption or [" ".join(scenes[0].lines)])[0].split("|")
@@ -325,11 +331,16 @@ def fill_scenes(project, writer, use):
 
 
 def fill_thumbnails(project, writer):
+    """Three texts for the pictures. If none are good enough, the old ones or the scene headlines are used."""
     title, scenes = script.parse((project / "script.md").read_text(encoding="utf-8-sig"))
+    try:
+        texts = thumbnail_ideas(writer, title, scenes)
+    except RenderError as problem:
+        return print(f"  {problem}\n  Using the words that are already there, so the work can go on.", flush=True)
     face = next((s.presenter for s in scenes if s.presenter), "")
     pictures = [s.image for s in scenes if s.image.endswith(".svg")]
     parts = []
-    for n, text in enumerate(thumbnail_ideas(writer, title, scenes)):
+    for n, text in enumerate(texts):
         print(f"  {text}", flush=True)
         picture = pictures[n % len(pictures)] if pictures else ""
         parts.append("\n".join([f"text: {text}"] + ([f"presenter: {face}"] if face else []) + ([f"image: {picture}"] if picture else [])))
@@ -337,8 +348,15 @@ def fill_thumbnails(project, writer):
 
 
 def fill_description(project, writer):
+    """Titles, description and caption. If the helper fails, a plain description from the script is saved instead."""
     title, scenes = script.parse((project / "script.md").read_text(encoding="utf-8-sig"))
-    new, note = post(writer, title, scenes), describe.disclosure(project, scenes)
+    try:
+        new, note = post(writer, title, scenes), describe.disclosure(project, scenes)
+    except RenderError as problem:
+        if (project / "description.txt").exists():
+            return print(f"  {problem}\n  Your current description was kept.", flush=True)
+        describe.save(project, title, scenes)
+        return print(f"  {problem}\n  A plain description made from your script was saved instead.", flush=True)
     for t in new["titles"]:
         print(f"  {t}", flush=True)
     keep_old(project / "description.txt", describe.layout(

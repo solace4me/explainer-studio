@@ -1,0 +1,11 @@
+text: Job offer with a *cost*?
+presenter: face_1_braids
+image: svg/drawing_idea_to_briefcase_warning.svg
+
+text: *Money* for a job? Never.
+presenter: face_1_braids
+image: svg/drawing_text_message_to_empty_wallet.svg
+
+text: Job pays, you don't *pay*.
+presenter: face_1_braids
+image: svg/drawing_website_to_call_back_check.svg
