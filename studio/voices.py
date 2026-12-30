@@ -160,6 +160,7 @@ def pick_take(project, state, voice, text, step):
 
 def narration(project, scenes, build):
     """Join the chosen clips into one track and time every word inside its clip."""
+    from . import word_times
     state = load_state(project)
     voice = profile(state["voice"])
     gaps = missing(project, scenes, state, voice)
@@ -167,7 +168,7 @@ def narration(project, scenes, build):
         raise RenderError(f"No cloned voice yet for line {', '.join(map(str, gaps))}. Create the voice first.")
     words = timing.flatten(scenes)
     lines = script_lines(scenes)
-    rate, sound, at = None, bytearray(), 0.0
+    rate, sound, at, heard = None, bytearray(), 0.0, 0
 
     def silence(seconds):
         sound.extend(b"\0\0" * round(seconds * rate))
@@ -184,8 +185,14 @@ def narration(project, scenes, build):
         at = len(sound) / 2 / rate
         sound.extend(frames)
         first, last, pauses = listen(clip, len(frames) / 2 / rate)
-        timing.fit_pauses([w for w in words if (w.scene, w.line) == (s, l)], at + first, at + last,
-                          [(at + a, at + b) for a, b in pauses])
+        here = [w for w in words if (w.scene, w.line) == (s, l)]
+        exact = word_times.saved(project, clip, len(here))
+        if exact:
+            heard += 1
+            for w, (a, b) in zip(here, exact):
+                w.start, w.end = at + a, at + b
+        else:
+            timing.fit_pauses(here, at + first, at + last, [(at + a, at + b) for a, b in pauses])
         if n + 1 < len(lines):
             silence(LINE_GAP if lines[n + 1][0] == s else SCENE_GAP)
     silence(TAIL)
@@ -195,4 +202,4 @@ def narration(project, scenes, build):
         w.setsampwidth(2)
         w.setframerate(rate)
         w.writeframes(bytes(sound))
-    return path, words, f"cloned voice '{voice['name']}', timed line by line"
+    return path, words, f"cloned voice '{voice['name']}', exact word times for {heard} of {len(lines)} lines"

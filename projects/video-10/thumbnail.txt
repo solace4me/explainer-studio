@@ -1,0 +1,11 @@
+text: Too much *info*
+presenter: face_1_office
+image: svg/drawing_idea_to_location_cross.svg
+
+text: Contacts *sold*
+presenter: face_1_office
+image: svg/drawing_app_to_people.svg
+
+text: App asks too *much*
+presenter: face_1_office
+image: svg/drawing_magnifier_to_app_check.svg

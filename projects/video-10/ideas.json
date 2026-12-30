@@ -1,0 +1,32 @@
+{
+ "9dcda80ebce5": [
+  "idea>app",
+  "app>eye",
+  "idea",
+  "app>lock"
+ ],
+ "97d4406de54e": [
+  "location",
+  "phone>lock",
+  "app>empty_wallet",
+  "camera>locked_file"
+ ],
+ "ab9bc2706af7": [
+  "app>people",
+  "app",
+  "app>criminal",
+  "phone>leaked_list"
+ ],
+ "4cca42b1a3b4": [
+  "phone>magnifier!check",
+  "magnifier>app!check",
+  "phone!check",
+  "phone>lock!check"
+ ],
+ "37f9076e5145": [
+  "app>trash!cross",
+  "trash>app!check",
+  "trash!check",
+  "phone>trash!cross"
+ ]
+}

@@ -9,11 +9,33 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio import cloner, exporter, script, thumbnails, window
+from studio import cloner, exporter, script, thumbnails, window, word_times
 from studio.media import RenderError
 from tools import her_video
 
 TEXT = "# T\n## hook\nheadline: Is it real?\nHello there.\n## takeaway\nMore words.\n"
+
+
+class WordTimeTests(unittest.TestCase):
+    def test_words_become_the_numbers_whisper_knows(self):
+        self.assertEqual(word_times.pieces(" Hello there, don't"), [2425, 456, 11, 500, 380])
+
+    def test_word_edges_move_to_the_real_silences_and_stay_in_order(self):
+        times = word_times.settle([(0, .5), (.5, 1.6), (1.6, 1.64), (1.64, 3)], .2, 2.8, [(1.0, 1.4)], ["So", "stop", "immediately", "now."])
+        self.assertEqual((times[0][0], times[-1][1]), (.2, 2.8))
+        self.assertIn(1.4, [a for a, _ in times])
+        self.assertTrue(all(a < b for a, b in times) and all(x[1] <= y[0] for x, y in zip(times, times[1:])))
+
+    def test_a_new_recording_is_never_shown_with_old_times(self):
+        with tempfile.TemporaryDirectory() as folder:
+            clip = Path(folder) / "voice" / "a.wav"
+            clip.parent.mkdir()
+            clip.write_bytes(b"one")
+            (clip.parent / "times.json").write_text('{"a.wav": {"mark": "%s", "words": [[0, 1]]}}' % word_times.fingerprint(clip), encoding="utf-8")
+            self.assertEqual(word_times.saved(Path(folder), clip, 1), [[0, 1]])
+            self.assertIsNone(word_times.saved(Path(folder), clip, 2))
+            clip.write_bytes(b"two")
+            self.assertIsNone(word_times.saved(Path(folder), clip, 1))
 
 
 class ReviewTests(unittest.TestCase):

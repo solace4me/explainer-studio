@@ -31,7 +31,8 @@ def main(stage, picture, speech, output):
     from studio import blinks
     levels = blinks.loudness(speech)
     found = blinks.starts(levels)
-    avatar.kw["delta_eye_open_n"] = blinks.schedule(found, len(levels))
+    avatar.kw["delta_eye_arr"] = blinks.track(found, len(levels), avatar.kw["delta_eye_arr"])
+    avatar.kw["delta_eye_open_n"] = [0]  # play that list once, from the first frame
     print("  Blinks at", ", ".join(f"{(s + blinks.CLOSED) / blinks.FPS:.1f} s" for s in found) or "none", flush=True)
     avatar.speak(str(speech), str(part))
     part.replace(output)

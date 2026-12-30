@@ -323,13 +323,15 @@ def commands(project, step, body):
     if voice and voice != "recording" and voice not in current["names"]:
         raise RenderError("That voice was not found.")
 
+    listen = ("Listening for the exact time of each word", [python, "tools/word_times.py", project])
+
     def voice_step():
         chosen = voice or (current["name"] if current["use"] == "clone" else "recording")
         if chosen == "recording":
             if not current["recording"]:
                 raise RenderError("Choose a voice in step 2 and create it first, or save your own recording as assets/voice.m4a.")
             return [("Using your own recording", [python, "voice.py", "use", project, "recording"])]
-        return [("Creating the voice, line by line", [python, "voice.py", "make", project, "--voice", chosen])]
+        return [("Creating the voice, line by line", [python, "voice.py", "make", project, "--voice", chosen]), listen]
 
     def text_step():
         title, scenes = render.load(project)
@@ -359,7 +361,7 @@ def commands(project, step, body):
         if not isinstance(number, int) or not 1 <= number <= len(info["lines"]):
             raise RenderError("Choose a line first.")
         title = {"redo": "Making another version of", "back": "Going back on", "next": "Going forward on"}[step]
-        return [(f"{title} line {number}", [python, "voice.py", step, project, number])]
+        return [(f"{title} line {number}", [python, "voice.py", step, project, number]), listen]
     if step == "everything":
         shows = any(s["presenter"] for s in info["scenes"])
         first = [("Writing headlines and finding drawings", [*write, "scenes", project])] \
