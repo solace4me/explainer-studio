@@ -25,6 +25,15 @@ class MovingLipsTests(unittest.TestCase):
     def test_smoothing_keeps_length_and_steady_values(self):
         self.assertTrue(np.allclose(moving_lips.smooth(np.full((9, 4), 7.0)), 7))
 
+    def test_first_lips_are_used_only_while_they_are_closed(self):
+        points = np.zeros((3, 478, 2))
+        points[:, 152, 1] = 300  # chin, with the forehead at 0
+        points[:, 13, 1] = 200
+        points[:, 14, 1] = [200.5, 205, 215]  # closed, almost open, open
+        share = moving_lips.closed_share(points)
+        self.assertEqual((share[0], share[2]), (1, 0))
+        self.assertTrue(0 < share[1] < 1)
+
 
 if __name__ == "__main__":
     unittest.main()

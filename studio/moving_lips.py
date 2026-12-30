@@ -119,7 +119,7 @@ def rest_gains(rms, fps=25, minimum=0.24, fade=0.20):
     import numpy as np
     rms = np.asarray(rms, float)
     floor, loud = np.percentile(rms, 5), np.percentile(rms, 95)
-    limit = min(max(0.001, 2.5 * floor), 0.08 * loud)
+    limit = min(max(0.001, 2.5 * floor, 0.03 * loud), 0.08 * loud)  # faint breaths count as silence
     if loud < 0.001:  # nothing is spoken at all
         return np.zeros(len(rms))
     quiet, need, steps = rms < limit, math.ceil(minimum * fps), math.ceil(fade * fps)
@@ -140,6 +140,16 @@ def rest_gains(rms, fps=25, minimum=0.24, fade=0.20):
                 gains[i] = 1 - x * x * (3 - 2 * x)
         start = end
     return gains
+
+
+def closed_share(points, shut=1.0, apart=2.2):
+    """1 where the first video keeps her lips closed, 0 where they are clearly open, for each frame."""
+    import numpy as np
+    points = np.asarray(points, float)
+    face = np.linalg.norm(points[:, 10] - points[:, 152], axis=1).mean()
+    gap = np.linalg.norm(points[:, 13] - points[:, 14], axis=1) / face * 100
+    x = np.clip((apart - gap) / (apart - shut), 0, 1)
+    return x * x * (3 - 2 * x)
 
 
 def read_frames(path):
@@ -231,8 +241,8 @@ def generate(crops, audio, n, delay, seed):
 def render(video, audio, output, rest=False, delay=2, seed=1, mesh=None, make_faces=None):
     """video: a moving presenter clip made from the same audio.
 
-    rest=True returns to the video's own mouth in pauses. Use it only when that
-    video keeps its mouth closed. mesh and make_faces can be replaced in tests.
+    In silence her lips come from the first video whenever they are closed there.
+    rest=True does so in every pause. Use it only when that video keeps its mouth closed. mesh and make_faces can be replaced in tests.
     """
     need_ffmpeg()
     video, audio, output = map(Path, (video, audio, output))
@@ -300,9 +310,13 @@ def render(video, audio, output, rest=False, delay=2, seed=1, mesh=None, make_fa
 
             print("3/3 Building the video...", flush=True)
             level = [float(np.sqrt(np.mean(wav[i * 640:(i + 1) * 640] ** 2))) for i in range(n)]
-            gains = rest_gains(level) if rest else np.ones(n)
+            gains = rest_gains(level)
             # The lips follow the sound by `delay` frames, so the pause does too.
-            gains = np.concatenate([np.full(min(delay, n), gains[0]), gains])[:n]
+            later = np.concatenate([np.full(min(delay, n), gains[0]), gains])[:n]
+            if not rest:  # MuseTalk may open the mouth in silence. Use the first video's lips there, but only while they are closed.
+                gains = 1 - (1 - np.minimum(gains, later)) * closed_share(points[:n])
+            else:
+                gains = later
             wanted, got = [], []
             for i, frame in zip(range(n), read_frames(video)):
                 if i % 6 or gains[i] < 1:
