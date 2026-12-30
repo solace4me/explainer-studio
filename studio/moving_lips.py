@@ -120,6 +120,8 @@ def rest_gains(rms, fps=25, minimum=0.24, fade=0.20):
     rms = np.asarray(rms, float)
     floor, loud = np.percentile(rms, 5), np.percentile(rms, 95)
     limit = min(max(0.001, 2.5 * floor), 0.08 * loud)
+    if loud < 0.001:  # nothing is spoken at all
+        return np.zeros(len(rms))
     quiet, need, steps = rms < limit, math.ceil(minimum * fps), math.ceil(fade * fps)
     gains, start = np.ones(len(rms)), 0
     while start < len(rms):
@@ -130,10 +132,11 @@ def rest_gains(rms, fps=25, minimum=0.24, fade=0.20):
         while end < len(rms) and quiet[end]:
             end += 1
         if end - start >= need:
+            ramp = max(1, min(steps, (end - start - 1) // 2))  # a short pause still reaches the resting mouth
             for i in range(start, end):
-                into = steps if start == 0 else i - start
-                out = steps if end == len(rms) else end - 1 - i
-                x = min(1.0, max(0.0, min(into, out) / steps))
+                into = ramp if start == 0 else i - start
+                out = ramp if end == len(rms) else end - 1 - i
+                x = min(1.0, max(0.0, min(into, out) / ramp))
                 gains[i] = 1 - x * x * (3 - 2 * x)
         start = end
     return gains

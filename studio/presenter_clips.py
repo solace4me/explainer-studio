@@ -13,7 +13,13 @@ FACES = Path(__file__).resolve().parent.parent / "private" / "person" / "faces"
 METHOD = 2  # raise this when the way she is drawn changes
 
 
-def portrait(name):
+def portrait(name, together=False):
+    """Her photo. With a drawing beside her she needs the one on the plain brand colour."""
+    if together:
+        path = FACES / f"{name}_navy.png"
+        if path.exists():
+            return path
+        raise RenderError(f"'{name}' cannot be shown together with a drawing yet. Choose another look, or remove the drawing from that scene.")
     for path in (FACES / f"{name}_relaxed.png", FACES / f"{name}.png"):
         if path.exists():
             return path
@@ -26,7 +32,7 @@ def jobs(project, scenes, voice, cuts, fps):
     for i, scene in enumerate(scenes):
         if not scene.presenter:
             continue
-        face = portrait(scene.presenter)
+        face = portrait(scene.presenter, bool(scene.image))
         folder = project / "presenter"
         folder.mkdir(exist_ok=True)
         part = folder / "speech_part.wav"
@@ -42,7 +48,7 @@ def jobs(project, scenes, voice, cuts, fps):
 
 def spoken_key(scenes, state):
     """Changes only when her words, her look or the chosen voice takes change, not when a headline does."""
-    parts = [[s.presenter, s.lines] for s in scenes]
+    parts = [[s.presenter, s.lines] + (["together"] if s.presenter and s.image else []) for s in scenes]
     takes = sorted((k, v["chosen"]) for k, v in state["clips"].items())
     return hashlib.sha256(json.dumps([METHOD, parts, state["use"], state["voice"], takes]).encode()).hexdigest()[:16]
 

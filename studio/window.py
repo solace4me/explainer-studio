@@ -26,6 +26,9 @@ PROJECTS = ROOT / "projects"
 PAGE = Path(__file__).with_name("window.html")
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,60}")
 SHOWN = {".mp4", ".wav", ".mp3", ".m4a", ".jpg", ".png", ".svg", ".srt"}
+# Harmless messages from the voice package about a tool that this studio does not use.
+NOISE = ("'sox' is not recognized", "operable program or batch file", "SoX could not be found", "do not have SoX", "sox.sourceforge.net",
+         "SoX, double-check your", "path variables.")
 FOLDERS = ("assets", "voice", "presenter", "exports")
 BIGGEST = 200_000
 Problem = (RenderError, script.ScriptError, icons.IconError)
@@ -52,8 +55,13 @@ def recording(project):
 
 
 def faces():
-    names = {p.stem.removesuffix("_relaxed") for p in presenter_clips.FACES.glob("*.png")}
+    names = {p.stem.removesuffix("_relaxed") for p in presenter_clips.FACES.glob("*.png") if not p.stem.endswith("_navy")}
     return sorted(names, key=lambda n: (not n.endswith(("_office", "_braids")), n))
+
+
+def together():
+    """Looks that can share the screen with a drawing."""
+    return [f for f in faces() if (presenter_clips.FACES / f"{f}_navy.png").exists()]
 
 
 def drawings(project):
@@ -120,7 +128,7 @@ def details(name):
     text = (project / "script.md").read_text(encoding="utf-8-sig")
     state = voices.load_state(project)
     exports, own = project / "exports", recording(project)
-    info = dict(name=name, script=text, error="", title="", scenes=[], lines=[], faces=faces(),
+    info = dict(name=name, script=text, error="", title="", scenes=[], lines=[], faces=faces(), together=together(),
                 drawings=[dict(name=k, picture=link(v.parents[2], v)) for k, v in drawings(project).items()],
                 voice=dict(use=state["use"], name=state["voice"], names=voices.names(), recording=link(project, own) if own else ""),
                 clips=[], videos=[], thumbnails=[], status={}, writer=writer.state(), icons=list(icons.ICONS), marks=list(icons.MARKS), exported=None, folder=str(exporter.target(name)))
@@ -153,7 +161,7 @@ def details(name):
     pictures = sorted(exports.glob(f"{name}_thumbnail_*.jpg"))
     info["thumbnails"] = [dict(name=p.name, picture=link(project, p)) for p in pictures]
 
-    words = changed(project / "script.md", project / "voice" / "voice.json")
+    words = changed(project / "script.md", project / "voice" / "voice.json", *([own] if own and state["use"] != "clone" else []))
     voiced = all(x["sound"] for x in info["lines"]) if state["use"] == "clone" else bool(own)
     made = [c for c in info["clips"] if c["final"]]
     final_clips = [p.with_name(p.name.replace("_motion", "")) for p in pairs[:shows]]
@@ -165,6 +173,15 @@ def details(name):
     her = "none" if not shows else compare(len(made) == shows, changed(*final_clips), words)
     if her in ("ready", "old") and note.exists():
         her = "ready" if note.read_text(encoding="utf-8") == presenter_clips.spoken_key(scenes, state) else "old"
+    photos = []
+    for s in scenes:
+        try:
+            photos += [presenter_clips.portrait(s.presenter, bool(s.image))] if s.presenter else []
+        except RenderError:  # said clearly when the video is made
+            pass
+    if her == "ready" and (changed(*photos) > (note.stat().st_mtime if note.exists() else changed(*final_clips))
+                           or state["use"] != "clone" and own and changed(own) > changed(*final_clips)):
+        her = "old"
     record = exports / "exported.json"
     if record.exists():
         info["exported"] = json.loads(record.read_text(encoding="utf-8"))
@@ -174,7 +191,7 @@ def details(name):
         presenter=her,
         video=compare(len(info["videos"]) == 2, min((v.stat().st_mtime for v in videos if v.exists()), default=0), words, drawn,
                       changed(*final_clips)),
-        thumbnails=compare(pictures, changed(*pictures), changed(project / "thumbnail.txt")),
+        thumbnails=compare(pictures, min((p.stat().st_mtime for p in pictures), default=0), changed(project / "thumbnail.txt", project / "script.md"), drawn, changed(*photos)),
         description=compare(info["description"], changed(project / "description.txt"), changed(project / "script.md")),
         export=compare(info["exported"], changed(record), changed(*videos, *pictures, project / "description.txt")))
     return info
@@ -203,8 +220,8 @@ def create(name, text):
     (folder / "script.md").write_text(text, encoding="utf-8")
 
 
-def show(project, number, value):
-    """Choose what one scene shows: presenter:NAME, drawing:NAME.svg or nothing."""
+def show(project, number, value, keep=False):
+    """Choose what one scene shows: presenter:NAME, drawing:NAME.svg or nothing. With keep, the other one stays beside it."""
     kind, _, name = value.partition(":")
     image = presenter = ""
     if kind == "presenter":
@@ -225,8 +242,15 @@ def show(project, number, value):
         if kind == "still":
             shutil.copyfile(waiting / f"{name}.png", project / "assets" / f"{name}.png")
             image = f"{name}.png"
+    settings = dict(image=image, presenter=presenter)
+    if keep:
+        settings.pop("image" if kind in ("presenter", "nobody") else "presenter")
+        if kind == "still":
+            raise RenderError("The presenter can only share the screen with a moving drawing.")
+        if presenter:
+            presenter_clips.portrait(presenter, together=True)
     path = project / "script.md"
-    path.write_text(script.change(path.read_text(encoding="utf-8-sig"), number, dict(image=image, presenter=presenter)), encoding="utf-8")
+    path.write_text(script.change(path.read_text(encoding="utf-8-sig"), number, settings), encoding="utf-8")
 
 
 class Jobs:
@@ -259,11 +283,14 @@ class Jobs:
                 if callable(command):
                     self.say(str(command()))
                     continue
-                self.process = subprocess.Popen([str(c) for c in command], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
-                                                errors="replace")
+                with self.lock:  # so Stop can never fall between the check and the start
+                    if self.stopping:
+                        break
+                    self.process = subprocess.Popen([str(c) for c in command], cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
+                                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                                                    errors="replace")
                 for row in self.process.stdout:
-                    if row.strip():
+                    if row.strip() and not any(x in row for x in NOISE):
                         self.say(row.rstrip())
                 if self.process.wait():
                     result = "stopped"
@@ -278,7 +305,8 @@ class Jobs:
         self.state.update(result=result, took=round(time.time() - self.state["began"]), running=False)
 
     def stop(self):
-        self.stopping, process = True, self.process
+        with self.lock:
+            self.stopping, process = True, self.process
         if process and process.poll() is None:
             if os.name == "nt":  # also stops the tools that this step started
                 subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True)
@@ -463,7 +491,7 @@ def make_handler(jobs, token):
                         script.parse(text)
                     (project / names[kind]).write_text(text, encoding="utf-8")
                 elif action == "show":
-                    show(project, int(body["scene"]), str(body["value"]))
+                    show(project, int(body["scene"]), str(body["value"]), bool(body.get("keep")))
                 elif action == "run":
                     jobs.start(project.name, str(body.get("step")), commands(project, body.get("step"), body))
                 elif action == "folder":

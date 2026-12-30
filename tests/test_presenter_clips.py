@@ -32,5 +32,16 @@ class PresenterSceneTests(unittest.TestCase):
                 self.assertNotEqual(first, ask())
 
 
+class TogetherTests(unittest.TestCase):
+    def test_she_needs_the_plain_photo_only_when_sharing_the_screen(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(presenter_clips, "FACES", Path(folder)):
+            for name in ("face_1", "face_1_navy", "face_2"):
+                (Path(folder) / f"{name}.png").write_bytes(b"x")
+            self.assertEqual(presenter_clips.portrait("face_1").name, "face_1.png")
+            self.assertEqual(presenter_clips.portrait("face_1", True).name, "face_1_navy.png")
+            with self.assertRaises(RenderError):
+                presenter_clips.portrait("face_2", True)
+
+
 if __name__ == "__main__":
     unittest.main()

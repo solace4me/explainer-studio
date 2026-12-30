@@ -233,20 +233,51 @@ def scene_ideas(writer, title, scenes):
     return out
 
 
+BAD = r"\b(trap|fake|scam|danger|dangerous|risky|lie|lies|bad|unsafe|broken|virus|stolen)\b"
+SMALL = set("your you this that these those with from what when does really still never not can may be is are the and for who".split())
+
+
+def main_words(text):
+    return [w for w in re.findall(r"[a-z]{3,}", text.lower()) if w not in SMALL]
+
+
+def misleading(text, scenes):
+    """True when a text warns against the very thing the video advises, such as "Your update is a trap"."""
+    said = re.match(r"(.+?)\b(?:is|are|can be|may be)\b(.+)", text.lower())
+    if not said or not re.search(BAD, said.group(2)):
+        return False
+    advice = [line for s in scenes if s.role in ("solution", "takeaway") for line in s.lines
+              if not re.search(r"\b(don't|do not|never|stop|avoid|off|hang up)\b", line.lower())]
+    known = {w[:5] for line in advice for w in main_words(line)}
+    about = main_words(said.group(1))
+    return bool(about) and all(w[:5] in known for w in about)
+
+
+COPIED = ("empty account", "your password is out", "who is really calling", "one text. empty account")
+
+
+def borrowed(text, source):
+    """True for one of the example texts when it has nothing to do with this script."""
+    known = {w[:4] for w in main_words(source)}
+    return text.lower().strip(".?!") in COPIED and not all(w[:4] in known for w in main_words(text))
+
+
 def thumbnail_ideas(writer, title, scenes):
     source, marks = told(title, scenes), {}
 
     def take(answer):
         for row in answer.get("thumbnails", []):
             text = tidy(row["text"])
-            if good(text, 2, 5, source) and text.lower().strip(".?!") != title.lower().strip(".?!"):
+            if good(text, 2, 5, source) and text.lower().strip(".?!") != title.lower().strip(".?!") \
+                    and not misleading(text, scenes) and not borrowed(text, source):
                 marks[text] = tidy(row["highlight"]).strip(".,?!").lower()
                 yield text
 
     texts = collect(writer,
         f"{source}\n\nWrite 8 different texts for the thumbnail picture. Each has 3 to 5 words, is a complete thought on its own, and "
-        "makes people curious about the danger or the result, while staying true to the script. Do not repeat the title. Good texts "
-        "from other videos: One text. Empty account. / Your password is out / Who is really calling?\n"
+        "makes people curious about the danger or the result, while staying true to the script. Do not repeat the title. "
+        "Never warn against the thing that the script tells people to do. Good texts from videos about other subjects, for the style "
+        "only, never copy them: One text. Empty account. / Your password is out / Who is really calling?\n"
         "highlight: the single strongest word in that text.",
         block(thumbnails=listed(block(text=TEXT, highlight=TEXT), 8)), take, 3)
     if not texts:

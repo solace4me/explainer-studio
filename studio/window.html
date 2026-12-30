@@ -141,10 +141,12 @@ function editor(kind,rows,label){
   return[t,el("div",{class:"row"},el("button",{onclick:()=>save(kind,t.value)},"Save"),el("span",{class:"soft"},"or press Ctrl and S"))];
 }
 function picture(s){
-  if(s.presenter)return el("img",{class:"pic face",src:"/face/"+s.presenter,alt:"The presenter"});
+  if(s.presenter&&!s.image)return el("img",{class:"pic face",src:"/face/"+s.presenter,alt:"The presenter"});
   if(s.image){
     const name=s.image.split("/").pop(),d=now.drawings.find(x=>x.name===name||x.name===name.replace(/\.\w+$/,".svg"));
-    if(d)return el("img",{class:"pic",src:d.picture,alt:"Drawing: "+nice(name)});
+    const pic=d?el("img",{class:"pic",src:d.picture,alt:"Drawing: "+nice(name)}):null;
+    if(s.presenter)return el("div",{},pic,el("img",{class:"pic face",style:"margin-top:6px",src:"/face/"+s.presenter,alt:"The presenter"}));
+    if(pic)return pic;
   }
   return el("div",{class:"pic"});
 }
@@ -166,7 +168,7 @@ const VIEWS={
       now.error?el("div",{class:"card",style:"border-color:var(--red)"},now.error):null,
       helper("Write headlines and find drawings","scenes",now.scenes.some(s=>!s.headline)?"Some scenes have no headline yet. The writing helper can fill them in and choose drawings for scenes that have none. Your own choices stay as they are.":"The writing helper can suggest new drawings for each scene. Your own choices stay as they are."),
       el("div",{class:"two"},el("div",{},editor("script",26,"Script")),
-        el("div",{},now.scenes.map((s,i)=>el("div",{class:"card scene"},picture(s),el("div",{},el("span",{class:"tag"},`${i+1}. ${s.role}`),el("p",{},s.headline||"No headline"),chooser(s,i),wish(s,i)))))));
+        el("div",{},now.scenes.map((s,i)=>el("div",{class:"card scene"},picture(s),el("div",{},el("span",{class:"tag"},`${i+1}. ${s.role}`),el("p",{},s.headline||"No headline"),chooser(s,i),together(s,i),wish(s,i)))))));
   },
   voice(){
     const v=now.voice,c=el("select",{id:"voice","aria-label":"Voice"},v.names.map(n=>el("option",{value:n},n)),v.recording?el("option",{value:"recording"},"My own recording"):null);
@@ -238,9 +240,19 @@ function helper(label,name,text){
 }
 const say=spec=>{const[a,m]=spec.split("!");return a.split(">").map(nice).join(" to ")+(m?" with a "+m+" sign":"")};
 const drawn=spec=>"/drawing/"+encodeURIComponent(spec);
+function together(s,i){
+  const can=now.together,moving=s.image.endsWith(".svg"),put=(value)=>safely(async()=>{if(dirty){tell("Save the script first.");return}await post("show",{project:now.name,scene:i,value,keep:true});await refresh()});
+  if(s.presenter&&moving)return el("div",{class:"row"},el("span",{class:"soft"},"She and the drawing share the screen."),el("button",{class:"small",onclick:put("nothing:")},"Remove the drawing"),el("button",{class:"small",onclick:put("nobody:")},"Remove her"));
+  if(!s.presenter&&moving&&can.length){
+    const c=el("select",{"aria-label":"Presenter beside the drawing in scene "+(i+1)},can.map(f=>el("option",{value:f},nice(f))));
+    const used=now.scenes.find(x=>x.presenter&&can.includes(x.presenter));if(used)c.value=used.presenter;
+    return el("div",{class:"row"},c,el("button",{class:"small",onclick:()=>put("presenter:"+c.value)()},"Add her beside the drawing"));
+  }
+  return null;
+}
 function wish(s,i){
-  if(s.presenter)return null;
-  const pick=value=>safely(async()=>{if(dirty){tell("Save the script first.");return}await post("show",{project:now.name,scene:i,value});await refresh()});
+  if(s.presenter&&!now.together.includes(s.presenter))return null;
+  const pick=value=>safely(async()=>{if(dirty){tell("Save the script first.");return}await post("show",{project:now.name,scene:i,value,keep:Boolean(s.presenter)});await refresh()});
   const card=(src,label,...buttons)=>el("div",{},el("img",{src,alt:label,title:label}),...buttons);
   const names=(first)=>[first?null:el("option",{value:""},"nothing else"),...now.icons.map(n=>el("option",{value:n},nice(n)))].filter(Boolean);
   const start=(s.ideas[0]||"idea").split("!"),pair=start[0].split(">");
@@ -250,22 +262,22 @@ function wish(s,i){
   a.value=pair[0];b.value=pair[1]||"";m.value=start[1]||"";
   const look=()=>{view.src=drawn(spec())};[a,b,m].forEach(x=>x.addEventListener("change",look));look();
   const box=el("input",{placeholder:"One simple object, such as an umbrella","aria-label":"AI drawing for scene "+(i+1),maxLength:300});
-  return el("div",{},el("div",{class:"soft",style:"font-size:14px;margin-top:10px"},"Drawings that fit these words:"),
+  return el("div",{},el("div",{class:"soft",style:"font-size:14px;margin-top:10px"},s.presenter?"Put a drawing beside her:":"Drawings that fit these words:"),
     el("div",{class:"options"},s.ideas.map(x=>card(drawn(x),say(x),el("button",{class:"small",onclick:pick("built:"+x)},"Use")))),
     el("details",{},el("summary",{},"Build your own"),el("div",{class:"wish",style:"flex-wrap:wrap"},a,b,m),view,el("button",{class:"small",onclick:()=>pick("built:"+spec())()},"Use this")),
     el("details",{open:s.options.length>0},el("summary",{},"Ask the picture AI for something else"),el("div",{class:"wish"},box,el("button",{class:"small go",disabled:job.running,onclick:()=>box.value.trim()?run("draw",{scene:i,idea:box.value.trim()}):tell("Describe the drawing in a few words first.")},"Draw it")),
-      s.options.length?el("div",{},el("p",{class:"soft",style:"font-size:14px;margin:8px 0 0"},"Left is what the AI drew. Right is the version that draws itself on screen."),s.options.map((o,n)=>el("div",{class:"pair"},
+      s.options.length?el("div",{},el("p",{class:"soft",style:"font-size:14px;margin:8px 0 0"},"Left is what the AI drew. Right is the version that draws itself on screen. If you use the left one, its background is removed and it does not move."),s.options.map((o,n)=>el("div",{class:"pair"},
         o.original?el("img",{src:o.original,alt:"AI drawing "+(n+1)+", original"}):null,el("img",{src:o.picture,alt:"AI drawing "+(n+1)+", traced"}),
-        el("div",{},el("button",{class:"small",onclick:pick("option:"+o.name)},"Use the moving one")," ",el("button",{class:"small",onclick:pick("still:"+o.name)},"Use the original, still"))))):null));
+        el("div",{},el("button",{class:"small",onclick:pick("option:"+o.name)},"Use the moving one")," ",s.presenter?null:el("button",{class:"small",onclick:pick("still:"+o.name)},"Use the left one, still"))))):null));
 }
 const folder=()=>el("button",{onclick:safely(()=>post("folder",{project:now.name}))},"Open the folder");
 
 function start(){
   const taken=new Set(all.map(p=>p.name));let n=1;while(taken.has("video-"+String(n).padStart(2,"0")))n++;
-  const name=el("input",{id:"newname",value:"video-"+String(n).padStart(2,"0")}),text=el("textarea",{id:"newtext",rows:16,placeholder:"A short title\n\nThe opening that makes people stop.\n\nExplain what is happening.\n\nSay what to do instead.\n\nOne thing to do today."});
+  const name=el("input",{id:"newname",value:"video-"+String(n).padStart(2,"0")}),text=el("textarea",{id:"newtext",rows:16,oninput:()=>{dirty=!!text.value.trim()},placeholder:"A short title\n\nThe opening that makes people stop.\n\nExplain what is happening.\n\nSay what to do instead.\n\nOne thing to do today."});
   return el("div",{},el("h2",{},"New video"),el("p",{class:"soft",style:"max-width:70ch"},"Paste your text, with an empty line between parts. The first part becomes the opening, the last becomes the takeaway, and the one before it becomes the solution. You can change everything afterwards."),
     el("p",{},el("label",{htmlFor:"newname"},"Name of the folder"),el("br"),name),el("p",{},el("label",{htmlFor:"newtext"},"Your script"),text),
-    el("button",{class:"main",onclick:safely(async()=>{await post("create",{name:name.value,text:text.value});all=await get("/api/projects");step="script";await open(name.value.trim())})},"Create the video"));
+    el("button",{class:"main",onclick:safely(async()=>{await post("create",{name:name.value,text:text.value});dirty=false;all=await get("/api/projects");step="script";await open(name.value.trim())})},"Create the video"));
 }
 $("new").onclick=()=>{if(leave()){now=null;dirty=false;draw();$("newtext").focus()}};
 function fold(shut){$("log").hidden=shut;$("more").textContent=shut?"Show details":"Hide details"}

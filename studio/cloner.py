@@ -6,6 +6,11 @@ from .voices import ROOT, spoken
 
 MODEL = "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
 TOKENS_PER_SECOND = 12.5
+TRIES = 3
+
+
+class BadTake(RenderError):
+    """A recording that is clearly too short or too long for its words."""
 
 
 class Cloner:
@@ -19,6 +24,9 @@ class Cloner:
         os.environ.setdefault("HF_HOME", str(ROOT / "models" / "huggingface"))
         os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
         os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+        saved = ROOT / "models" / "huggingface" / "hub" / ("models--" + MODEL.replace("/", "--")) / "snapshots"
+        if any(saved.glob("*/*.safetensors")):  # already here, so only the quick check is left to show
+            os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
         try:
             import torch
             from qwen_tts import Qwen3TTSModel
@@ -41,15 +49,16 @@ class Cloner:
             if voice["id"] not in self.prompts:
                 self.prompts[voice["id"]] = self.model.create_voice_clone_prompt(
                     ref_audio=str(voice["sample"]), ref_text=voice["words"])
-            for attempt in range(2):
+            for attempt in range(TRIES):
                 wavs, rate = self.model.generate_voice_clone(
                     text=text, language="English", voice_clone_prompt=self.prompts[voice["id"]],
                     max_new_tokens=int(longest * TOKENS_PER_SECOND))
                 seconds = len(wavs[0]) / rate
                 if count / 6 <= seconds < longest - 0.5:
                     break
-                print("  That version sounded wrong in length." + (" Trying once more." if attempt == 0 else
-                      " Please listen to this line."))
+                print("  That version had the wrong length." + (" Trying again." if attempt < TRIES - 1 else ""))
+            else:
+                raise BadTake("This line did not come out well.")
         except torch.cuda.OutOfMemoryError:
             raise RenderError("The graphics card ran out of memory. Close other apps and try again. "
                               "Finished lines are saved.")

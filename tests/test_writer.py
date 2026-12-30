@@ -51,6 +51,13 @@ class WriterTests(unittest.TestCase):
         writer.fill_thumbnails(self.project, Canned(rows("Scan")))  # nothing good: the old words stay and nothing stops
         self.assertEqual((self.project / "thumbnail.txt").read_text(encoding="utf-8"), before)
 
+    def test_thumbnails_never_warn_against_the_advice_or_copy_the_examples(self):
+        scenes = script.parse("# T\n## hook\nAn update pops up.\n## solution\nOpen your phone settings and install the update.")[1]
+        self.assertTrue(writer.misleading("Your update is a trap", scenes))
+        self.assertFalse(writer.misleading("Hackers know your phone", scenes))
+        self.assertTrue(writer.borrowed("Your password is out", "An update pops up."))
+        self.assertFalse(writer.borrowed("Who is really calling?", "The caller says he is from your bank."))
+
     def test_a_finished_sentence_may_end_with_any_word(self):
         self.assertTrue(writer.good("A real job pays you, and you do not pay for it.", 5, 20, ""))
         self.assertTrue(writer.good("Is this the one you signed in with?", 5, 20, ""))

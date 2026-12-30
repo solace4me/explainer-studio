@@ -23,16 +23,50 @@ def note(text):
         log.write(text + "\n")
 
 
+NO_MEMORY = ("unable to allocate", "memoryerror", "out of memory", "not enough memory", "paging file is too small", "bad allocation")
+
+
+def free_memory():
+    """Free memory in GB that Windows can still give to programs, or None if unknown."""
+    if sys.platform != "win32":
+        return None
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [("size", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+            (n, ctypes.c_ulonglong) for n in ("total", "free", "limit", "left", "a", "b", "c")]
+    status = Status()
+    status.size = ctypes.sizeof(status)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return None
+    return min(status.free, status.left) / 2 ** 30
+
+
 def stage(environment, *command):
     """Each stage is its own process, so it gives back its graphics memory."""
     python = ROOT / environment / "Scripts" / "python.exe"
     if not python.exists():
         raise RenderError(f"{environment} is missing from this folder.")
-    result = subprocess.run([str(python), *map(str, command)], cwd=ROOT, stderr=subprocess.PIPE,
-                            text=True, encoding="utf-8", errors="replace")
-    if result.returncode:
-        note(result.stderr[-4000:])
-        raise RenderError(f"This step stopped: {Path(command[0]).name} {command[1]}")
+    for attempt in (1, 2):
+        free = free_memory()
+        if free is not None and free < 4:
+            note(f"  Only {free:.1f} GB of memory is free. Closing other programs will make this faster and safer.")
+        result = subprocess.run([str(python), *map(str, command)], cwd=ROOT, stderr=subprocess.PIPE,
+                                text=True, encoding="utf-8", errors="replace")
+        if not result.returncode:
+            return
+        with LOG.open("a", encoding="utf-8") as log:  # the long version is only for the log
+            log.write(result.stderr[-8000:] + "\n")
+        full = any(sign in result.stderr.lower() for sign in NO_MEMORY)
+        if full and attempt == 1:
+            note("  The laptop ran out of memory. Waiting 20 seconds, then trying once more.")
+            time.sleep(20)
+            continue
+        if full:
+            raise RenderError("The laptop ran out of memory twice. Close other programs, such as browser tabs, editors and other AI tools, "
+                              "then click the same button again. Finished parts are kept.")
+        last = (result.stderr.strip().splitlines() or ["no message"])[-1]
+        raise RenderError(f"This step stopped: {Path(command[0]).name} {command[1]}. {last[:300]} Details are in reports\\her_video_log.txt.")
 
 
 def her_voice():

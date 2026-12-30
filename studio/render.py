@@ -7,6 +7,11 @@ from . import captions, doodles, presenter_clips, script, timing, voices
 from .media import AUDIO, RenderError, duration, ffmpeg, fingerprint, join, listen, need_ffmpeg
 
 ROOT = Path(__file__).resolve().parent.parent
+# Where things go when she and a drawing share the screen: the drawing's box, and her left, top and width.
+TOGETHER = {"9x16": dict(image_box=[140, 390, 800, 330], presenter=[180, 500, 720]),
+            "16x9": dict(image_box=[170, 230, 860, 520], presenter=[1130, -60, 700])}
+
+
 def find_voice(project):
     found = [p for p in sorted((project / "assets").glob("voice.*")) if p.suffix.lower() in AUDIO]
     if not found:
@@ -24,6 +29,9 @@ def load(project):
     missing = [s.image for s in scenes if s.image and not (project / "assets" / s.image).exists()]
     if missing:
         raise RenderError("Missing images in the assets folder: " + ", ".join(missing))
+    for n, s in enumerate(scenes, 1):
+        if s.presenter and s.image and not s.image.lower().endswith(".svg"):
+            raise RenderError(f"Scene {n}: the presenter can only share the screen with a moving drawing (.svg), not {s.image}.")
     return title, scenes
 
 
@@ -69,23 +77,48 @@ def scene_clip(project, build, scene, frames, brand, layout):
     return clip, False
 
 
-def doodle_scene(project, build, scene, frames, brand, layout):
-    """A scene whose image is an .svg: the lines draw themselves, then move a little."""
+def shade(build, *source):
+    """The average brightness and colour of the top left corner, as three numbers."""
+    spot = build / "corner.yuv"
+    ffmpeg(*source, "-vf", "format=yuv444p,crop=120:24:0:0", "-frames:v", "1", "-f", "rawvideo", spot)
+    data = spot.read_bytes()
+    third = len(data) // 3
+    return [sum(data[i * third:(i + 1) * third]) / third for i in range(3)]
+
+
+def doodle_scene(project, build, scene, frames, brand, layout, her=None):
+    """A scene whose image is an .svg: the lines draw themselves, then move a little.
+
+    With her clip, she is placed on the background first and the drawing appears beside her.
+    """
     drawing = (project / "assets" / scene.image).read_text(encoding="utf-8")
     try:
         rows = doodles.animate(drawing, layout["size"], layout["image_box"], frames, brand["fps"], brand["zoom"], scene.motion)
     except (doodles.DoodleError, ValueError, IndexError, SyntaxError) as error:
         raise RenderError(f"{scene.image} cannot be animated: {error}. Use its .png instead.")
     background = brand["colours"]["background"][1:]
-    name = "scene_" + hashlib.sha256((rows + background).encode()).hexdigest()[:16]
+    name = "scene_" + hashlib.sha256((rows + background + (json.dumps([fingerprint(her), layout["presenter"]]) if her else "")).encode()).hexdigest()[:16]
     clip = build / f"{name}.mp4"
     if clip.exists():
         return clip, True
     (build / f"{name}.ass").write_text(rows, encoding="utf-8")
     width, height = layout["size"]
     part = clip.with_name("part_" + clip.name)
-    ffmpeg("-f", "lavfi", "-i", f"color=0x{background}:s={width}x{height}:r={brand['fps']}", "-vf",
-           f"format=rgb24,ass={name}.ass,format=yuv420p", "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast",
+    empty = ["-f", "lavfi", "-i", f"color=0x{background}:s={width}x{height}:r={brand['fps']}"]
+    if her:
+        left, top, wide = layout["presenter"]
+        high = round(wide * 8 / 9) * 2
+        # Her clip comes out a touch darker than the background. It is corrected, and its edges fade out, so no box shows.
+        change = [a - b for a, b in zip(shade(build, *empty), shade(build, "-i", her))]
+        level = ":".join(f"{c}=clip(val{d:+.2f}\\,0\\,255)" for c, d in zip("yuv", change))
+        soft = "255*min(1,min(min(X,W-1-X),min(Y,H-1-Y))/70)"
+        look = ["-i", her, "-filter_complex",
+                f"[0:v]format=yuv420p[b];[1:v]fps={brand['fps']},scale={wide}:{high}:flags=lanczos,setsar=1,lutyuv={level},tpad=stop=-1:stop_mode=clone,format=yuva420p[c];"
+                f"color=white:s={wide}x{high}:r={brand['fps']}:d=0.01,format=gray,geq=lum='{soft}',loop=-1:1[m];[c][m]alphamerge[p];"
+                f"[b][p]overlay={left}:{top}:shortest=0,format=rgb24,ass={name}.ass,format=yuv420p[v]", "-map", "[v]"]
+    else:
+        look = ["-vf", f"format=rgb24,ass={name}.ass,format=yuv420p"]
+    ffmpeg(*empty, *look, "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast",
            "-crf", "16", part, cwd=build)
     part.replace(clip)
     (build / f"{name}.ass").unlink()  # several MB, and only needed while drawing
@@ -150,7 +183,9 @@ def render(project, names):
         reused, clips = 0, []
         for i, scene in enumerate(scenes):
             frames = cuts[i + 1] - cuts[i]
-            if scene.presenter:
+            if scene.presenter and scene.image:
+                clip, cached = doodle_scene(project, build, scene, frames, brand, {**layout, **TOGETHER[name]}, shown[i])
+            elif scene.presenter:
                 clip, cached = presenter_scene(build, shown[i], frames, brand, layout)
             elif scene.image.lower().endswith(".svg"):
                 clip, cached = doodle_scene(project, build, scene, frames, brand, layout)

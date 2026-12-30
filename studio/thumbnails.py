@@ -28,7 +28,7 @@ LINE = 0.92  # distance between lines, compared with the letter size
 
 def read(project, scenes, title=""):
     path = project / "thumbnail.txt"
-    if not path.exists():
+    if not path.exists() or not path.read_text(encoding="utf-8-sig").strip():
         shown = next((s.presenter for s in scenes if s.presenter), "")
         image = next((s.image for s in scenes if s.image), "")
         return [dict(text=scenes[0].headline or title or scenes[0].lines[0], presenter=shown, image=image)]
@@ -87,6 +87,13 @@ def fit(text, width, height, largest):
     return best
 
 
+def picture_place(version, size):
+    """Left, top, width and height for the drawing. None when it would cover her."""
+    if size[1] > size[0]:
+        return None if version["presenter"] else (140, 800, 800, 760)
+    return (56, 474, 420, 210) if version["presenter"] else (700, 80, 520, 540)
+
+
 def overlay(version, drawing, size, brand):
     """The words and the drawing as an .ass file."""
     width, height = size
@@ -105,16 +112,12 @@ def overlay(version, drawing, size, brand):
     tall = height > width
     if tall:
         area, largest = (80, 270, width - 160, 430), 210
-        place = (140, 800, 800, 760)
-        if version["presenter"]:  # a drawing would cover her
-            drawing = ""
     elif version["presenter"]:
-        area, largest = (56, 44, 610, 410 if drawing else 620), 170
-        place = (56, 474, 420, 210)
+        area, largest = (56, 44, 610, 410 if version["image"] else 620), 170
     else:
         area, largest = (56, 60, 610, 600), 170
-        place = (700, 80, 520, 540)
-    if drawing:
+    place = picture_place(version, size)
+    if drawing and place:
         corners = f"m 0 0 l 0 0 m {width * doodles.FINE} {height * doodles.FINE} l {width * doodles.FINE} {height * doodles.FINE} "
         for paint, shapes in doodles.still(drawing, place, 1.5):
             event(1, f"{{\\an7\\pos(0,0)\\bord0\\shad0\\p{doodles.FINE.bit_length()}\\1c{colour(paint).replace('&H00', '&H')}&}}"
@@ -142,11 +145,13 @@ def make(project, names=("16x9", "9x16")):
     made = []
     for number, version in enumerate(read(project, scenes, title), 1):
         image = project / "assets" / version["image"] if version["image"] else None
-        if image and image.suffix.lower() != ".svg":  # the same drawing is usually kept as an .svg too
-            image = image.parent / "svg" / f"{image.stem}.svg"
-        if version["image"] and not image.exists():
-            raise RenderError(f"The drawing {version['image']} was not found as an .svg in the assets folder.")
-        drawing = image.read_text(encoding="utf-8") if image else ""
+        if image and image.suffix.lower() != ".svg":  # the same drawing is usually kept as an .svg too, which is sharper
+            lines = image.parent / "svg" / f"{image.stem}.svg"
+            image = lines if lines.exists() else image
+        if image and not image.exists():
+            raise RenderError(f"The drawing {version['image']} was not found in the assets folder.")
+        still = image if image and image.suffix.lower() != ".svg" else None
+        drawing = image.read_text(encoding="utf-8") if image and not still else ""
         face = presenter_clips.portrait(version["presenter"]) if version["presenter"] else None
         for name in names:
             width, height = SIZES[name]
@@ -166,6 +171,12 @@ def make(project, names=("16x9", "9x16")):
                               "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*pow(clip(X/200,0,1),1.5)'[p];[bg][p]overlay=560:0")
             else:
                 chain += ";[bg]null"
+            place = picture_place(version, SIZES[name])
+            if still and place:
+                x, y, w, h = place
+                inputs += ["-i", still]
+                chain += (f"[t];[{2 if face else 1}:v]format=rgba,scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos[d];"
+                          f"[t][d]overlay={x}+({w}-w)/2:{y}+({h}-h)/2")
             target = exports / f"{project.name}_thumbnail_{number}_{name}.jpg"
             ffmpeg(*inputs, "-filter_complex", chain + ",ass=thumbnail.ass,format=yuvj444p", "-frames:v", "1",
                    "-q:v", "2", target, cwd=build)

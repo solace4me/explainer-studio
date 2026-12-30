@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from studio import render, script, voices
-from studio.cloner import Cloner
+from studio.cloner import BadTake, Cloner
 from studio.media import RenderError, need_ffmpeg
 
 ROOT = Path(__file__).resolve().parent
@@ -53,13 +53,20 @@ def add(name, recording):
 
 
 def speak_lines(folder, scenes, state, voice, numbers):
-    lines = voices.script_lines(scenes)
+    lines, failed = voices.script_lines(scenes), []
     for n in numbers:
         text = lines[n - 1][2]
         print(f"Line {n} of {len(lines)}: {text}")
         began = time.perf_counter()
-        voices.add_take(folder, state, voice, text, lambda path: cloner.speak(voice, text, path))
+        try:
+            voices.add_take(folder, state, voice, text, lambda path: cloner.speak(voice, text, path))
+        except BadTake:
+            failed.append(str(n))
+            continue
         print(f"  done in {time.perf_counter() - began:.0f} s")
+    if failed:
+        raise RenderError(f"Line {', '.join(failed)} did not come out well after several tries. Click the button again, or change the "
+                          "words a little. The other lines are saved.")
 
 
 def make(project, name=None):

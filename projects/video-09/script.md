@@ -13,6 +13,7 @@ That update may be closing a hole that hackers already know about.
 ## story
 headline: Hacker uses the hole
 image: svg/drawing_phone_to_camera_warning.svg
+presenter: face_1_office
 A hacker can use that hole to get into your phone and steal your photos, messages or money.
 
 ## solution
