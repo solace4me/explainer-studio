@@ -195,6 +195,7 @@ const VIEWS={
   },
   video(){
     return el("div",{},how("Put the video together","The drawings draw themselves, the captions follow the voice, and everything is joined into a tall video for Shorts and Reels and a wide one for YouTube. Scenes that have not changed are reused."),
+      sounds(),
       el("div",{class:"row"},go("Make the videos","video"),folder()),
       now.videos.length?el("div",{class:"videos"},now.videos.map(v=>el("figure",{},el("video",{controls:true,preload:"metadata",src:v.video}),el("figcaption",{},v.name)))):empty("No finished video yet."));
   },
@@ -215,6 +216,17 @@ const VIEWS={
       now.description?editor("description",30,"Description"):empty("No description yet."));
   }
 };
+function sounds(){
+  const s=now.sound,say={none:"No music",calm:"Calm",hopeful:"Hopeful",curious:"Curious"};
+  const put=change=>safely(async()=>{await post("sound",{project:now.name,...now.sound,...change});await refresh()})();
+  return el("div",{class:"card"},el("strong",{},"Music and sound effects"),
+    el("p",{class:"soft"},"The studio composes its own music, so there is no licence to worry about. It gets quieter while the voice speaks. Make the videos again after a change."),
+    el("div",{class:"row"},
+      el("select",{id:"music","aria-label":"Music",onchange:e=>put({music:e.target.value})},["none",...now.moods].map(m=>el("option",{value:m,selected:m===s.music},say[m]||nice(m)))),
+      el("select",{id:"level","aria-label":"Music volume",disabled:s.music==="none",onchange:e=>put({level:e.target.value})},[["soft","Very soft"],["medium","A little louder"]].map(([v,t])=>el("option",{value:v,selected:v===s.level},t))),
+      el("label",{},el("input",{id:"effects",type:"checkbox",checked:s.effects,onchange:e=>put({effects:e.target.checked})})," Soft sound effects")),
+    el("div",{class:"flow"},now.moods.map(m=>el("figure",{},el("audio",{controls:true,preload:"none",src:"/music/"+m}),el("figcaption",{},"Listen: "+(say[m]||nice(m)))))));
+}
 VIEWS.export=function(){
   const pairs=[...new Set(now.thumbnails.map(t=>Number(t.name.match(/_thumbnail_(\d+)_/)[1])))],late=["voice","presenter","video"].filter(s=>["old","todo"].includes(now.status[s]));
   const picks=pairs.map((n,i)=>{const t=now.thumbnails.find(t=>t.name.includes(`_thumbnail_${n}_16x9`));return el("label",{class:"pick"},el("img",{class:"thumb",src:t?t.picture:"",alt:"Thumbnail "+n}),el("input",{type:"radio",name:"thumb",value:n,checked:i===0})," Thumbnail "+n)});

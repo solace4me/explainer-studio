@@ -3,6 +3,7 @@
 Every button runs the same tools as the .bat files, one job at a time, and
 shows what they print. Nothing here is reachable from another computer.
 """
+import functools
 import json
 import mimetypes
 import os
@@ -18,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from . import describe, exporter, icons, presenter_clips, render, script, voices, writer
+from . import describe, exporter, icons, music, presenter_clips, render, script, voices, writer
 from .media import AUDIO, RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -128,7 +129,7 @@ def details(name):
     text = (project / "script.md").read_text(encoding="utf-8-sig")
     state = voices.load_state(project)
     exports, own = project / "exports", recording(project)
-    info = dict(name=name, script=text, error="", title="", scenes=[], lines=[], faces=faces(), together=together(),
+    info = dict(name=name, script=text, error="", title="", scenes=[], lines=[], faces=faces(), together=together(), sound=music.settings(project), moods=list(music.MOODS),
                 drawings=[dict(name=k, picture=link(v.parents[2], v)) for k, v in drawings(project).items()],
                 voice=dict(use=state["use"], name=state["voice"], names=voices.names(), recording=link(project, own) if own else ""),
                 clips=[], videos=[], thumbnails=[], status={}, writer=writer.state(), icons=list(icons.ICONS), marks=list(icons.MARKS), exported=None, folder=str(exporter.target(name)))
@@ -190,11 +191,21 @@ def details(name):
         script="ready", voice="ready" if voiced else "todo",
         presenter=her,
         video=compare(len(info["videos"]) == 2, min((v.stat().st_mtime for v in videos if v.exists()), default=0), words, drawn,
-                      changed(*final_clips)),
+                      changed(*final_clips), changed(project / "sound.json")),
         thumbnails=compare(pictures, min((p.stat().st_mtime for p in pictures), default=0), changed(project / "thumbnail.txt", project / "script.md"), drawn, changed(*photos)),
         description=compare(info["description"], changed(project / "description.txt"), changed(project / "script.md")),
         export=compare(info["exported"], changed(record), changed(*videos, *pictures, project / "description.txt")))
     return info
+
+
+@functools.lru_cache(8)
+def sample(mood):
+    """Fifteen seconds of one mood, to listen to before choosing."""
+    part = ROOT / "reports" / f"music_{mood}.wav"
+    part.parent.mkdir(exist_ok=True)
+    track = music.compose(mood, 15)
+    music.write(part, track * (0.35 / float(abs(track).max())))
+    return part.read_bytes()
 
 
 def listing():
@@ -218,6 +229,7 @@ def create(name, text):
     script.parse(text)
     (folder / "assets").mkdir(parents=True)
     (folder / "script.md").write_text(text, encoding="utf-8")
+    music.save(folder, music.NEW)
 
 
 def show(project, number, value, keep=False):
@@ -419,6 +431,8 @@ def make_handler(jobs, token):
                     return self.reply(200, details(path.rsplit("/", 1)[1]))
                 if path.startswith("/drawing/"):
                     return self.reply(200, icons.build(path[9:]).encode(), "image/svg+xml")
+                if path.startswith("/music/") and path[7:] in music.MOODS:
+                    return self.reply(200, sample(path[7:]), "audio/wav")
                 if path.startswith("/face/"):
                     return self.send_file(presenter_clips.portrait(path[6:] if path[6:] in faces() else ""))
                 if path.startswith("/files/"):
@@ -492,6 +506,8 @@ def make_handler(jobs, token):
                     if kind == "script":
                         script.parse(text)
                     (project / names[kind]).write_text(text, encoding="utf-8")
+                elif action == "sound":
+                    music.save(project, body)
                 elif action == "show":
                     show(project, int(body["scene"]), str(body["value"]), bool(body.get("keep")))
                 elif action == "run":

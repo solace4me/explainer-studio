@@ -24,5 +24,4 @@ Turn off anything it does not need.
 ## takeaway
 headline: Delete old apps now
 presenter: face_1_office
-image: svg/drawing_app_to_trash_check.svg
 Today, delete one app that you no longer use.

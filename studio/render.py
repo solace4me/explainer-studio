@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import captions, doodles, presenter_clips, script, timing, voices
+from . import captions, doodles, music, presenter_clips, script, timing, voices
 from .media import AUDIO, RenderError, duration, ffmpeg, fingerprint, join, listen, need_ffmpeg
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -171,10 +171,31 @@ def plan(project):
     return project, brand, scenes, voice, words, total, cuts, cloned
 
 
+def with_music(project, build, scenes, voice, cuts, fps):
+    """The narration with music and soft effects, or just the narration when neither is wanted."""
+    chosen = music.settings(project)
+    if chosen["music"] == "none" and not chosen["effects"]:
+        return voice
+    moments = [(cut / fps, "swish") for cut in cuts[1:-1]]
+    for i, scene in enumerate(scenes):
+        mark = next((m for m in ("warning", "check", "cross") if scene.image.lower().endswith(f"_{m}.svg")), "")
+        if mark:
+            drawing = (project / "assets" / scene.image).read_text(encoding="utf-8")
+            moments.append((cuts[i] / fps + doodles.finished(drawing, (cuts[i + 1] - cuts[i]) / fps), mark))
+    try:
+        sound = music.add(voice, build / "with_music.wav", chosen, moments)
+    except (ImportError, MemoryError) as problem:
+        print(f"  The music could not be made, so this video has only the voice ({type(problem).__name__}).")
+        return voice
+    print(f"  Music: {chosen['music']}, sound effects: {'on' if chosen['effects'] else 'off'}")
+    return sound
+
+
 def render(project, names):
     project, brand, scenes, voice, words, total, cuts, cloned = plan(project)
     build, exports, fps = project / "build", project / "exports", brand["fps"]
     shown = presenter_clips.ready(project, scenes, voice, cuts, fps)
+    sound = with_music(project, build, scenes, voice, cuts, fps)
     headlines = [(cuts[i] / fps, cuts[i + 1] / fps, s.headline) for i, s in enumerate(scenes)]
 
     made = []
@@ -202,7 +223,8 @@ def render(project, names):
         ffmpeg("-f", "concat", "-safe", "0", "-i", f"{name}.txt", "-an", "-vf", f"ass={name}.ass",
                "-c:v", "libx264", "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-r", fps, silent.name,
                cwd=build, limit=max(300, round(total * 15)))
-        join(silent, voice, target, total, loudness=brand["loudness_lufs"])
+        # Music makes the sound stereo, which counts as louder, so that is taken off again.
+        join(silent, sound, target, total, loudness=brand["loudness_lufs"] - (2 if sound != voice else 0))
         silent.unlink()
         target.with_suffix(".srt").write_text(captions.srt(groups, total), encoding="utf-8")
         print(f"  {name}: {target} ({reused} of {len(scenes)} scenes reused)")

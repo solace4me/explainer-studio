@@ -296,6 +296,11 @@ def thumbnail_ideas(writer, title, scenes):
 ADVICE = "Repeat advice in the script's own words, and never change who does something or whose number, account or code it is."
 
 
+def clean(text):
+    """Remove sentences that talk about the script. Viewers never see it, so such a sentence is our own instruction repeated."""
+    return tidy(" ".join(s for s in re.split(r"(?<=[.!?])\s+", str(text)) if not re.search(r"\bscript('s)?\b", s, re.IGNORECASE)))
+
+
 def post(writer, title, scenes):
     source = told(title, scenes)
     titles = collect(writer,
@@ -305,14 +310,14 @@ def post(writer, title, scenes):
     about = collect(writer,
         f"{source}\n\ndescription: write one paragraph of about 80 words in complete sentences for posting this video. Start with the "
         "problem the viewer has, say what the video explains, then say what to do, using the script's own advice. " + ADVICE,
-        block(description=TEXT), lambda a: [tidy(a["description"])] if good(a.get("description", ""), 35, 170, source) else [], 1)
+        block(description=TEXT), lambda a: [clean(a["description"])] if good(clean(a.get("description", "")), 35, 170, source) else [], 1)
     if not about:
         raise RenderError("The writing helper could not write a full description this time. Try again.")
     caption = collect(writer,
         f"{source}\n\ncaption: write a caption of about 20 words for the short version of this video, ending with a question or one "
         f"thing to do. {ADVICE}\nhashtags: 5 topics from the script, each 1 to 3 words, without the # sign.",
         block(caption=TEXT, hashtags=listed(TEXT, 5)),
-        lambda a: [tidy(a["caption"]) + "|" + "|".join(a["hashtags"])] if good(a.get("caption", ""), 6, 50, source) else [], 1)
+        lambda a: [clean(a["caption"]) + "|" + "|".join(a["hashtags"])] if good(clean(a.get("caption", "")), 6, 50, source) else [], 1)
     line, *topics = (caption or [" ".join(scenes[0].lines)])[0].split("|")
     tags = []
     for tag in [*(topics or [t[1:] for t in describe.hashtags(source)]), *describe.ALWAYS]:

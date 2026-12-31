@@ -9,9 +9,14 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from studio import cloner, exporter, script, thumbnails, window, word_times
+from studio import cloner, exporter, music, script, thumbnails, window, word_times, writer
 from studio.media import RenderError
 from tools import her_video
+
+try:
+    import numpy as np
+except ImportError:
+    np = None
 
 TEXT = "# T\n## hook\nheadline: Is it real?\nHello there.\n## takeaway\nMore words.\n"
 
@@ -36,6 +41,35 @@ class WordTimeTests(unittest.TestCase):
             self.assertIsNone(word_times.saved(Path(folder), clip, 2))
             clip.write_bytes(b"two")
             self.assertIsNone(word_times.saved(Path(folder), clip, 1))
+
+
+class MusicTests(unittest.TestCase):
+    def test_settings_accept_only_known_values_and_old_videos_stay_without_music(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(music.settings(folder), music.OFF)
+            music.save(folder, dict(music="../x", effects="yes", level="huge", project="video-01"))
+            self.assertEqual(music.settings(folder), music.OFF)
+            music.save(folder, music.NEW)
+            self.assertEqual(music.settings(folder), music.NEW)
+            (Path(folder) / "sound.json").write_text("broken", encoding="utf-8")
+            self.assertEqual(music.settings(folder), music.OFF)
+
+    @unittest.skipIf(np is None, "numpy is not installed here")
+    def test_music_fits_the_video_and_gets_quieter_while_someone_speaks(self):
+        voice = np.zeros(12 * music.RATE, np.float32)
+        t = np.arange(4 * music.RATE) / music.RATE
+        voice[4 * music.RATE:8 * music.RATE] = 0.2 * np.sin(2 * np.pi * 200 * t)
+        for mood in music.MOODS:
+            out = music.mix(voice, dict(music=mood, effects=False, level="soft"), [])
+            self.assertEqual(out.shape, (2, len(voice)))
+            only = out[0] - voice
+            level = lambda a, b: float(np.sqrt((only[a * music.RATE:b * music.RATE] ** 2).mean()))
+            self.assertLess(level(5, 7), 0.8 * level(2, 3))
+            self.assertLess(level(5, 7), 0.12 * 0.2)
+            self.assertLess(abs(out[:, 0]).max() + abs(out[:, -1]).max(), 1e-3)  # starts and ends in silence
+
+    def test_the_writer_never_repeats_our_own_instruction(self):
+        self.assertEqual(writer.clean("Delete one app. Follow the script's advice exactly to stay safe."), "Delete one app.")
 
 
 class ReviewTests(unittest.TestCase):

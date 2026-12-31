@@ -333,6 +333,11 @@ def animate(text, size, box, frames, fps, zoom, motion):
     return "\n".join(rows) + "\n"
 
 
+def finished(text, seconds):
+    """When the last line of a drawing is complete, in seconds after its scene starts."""
+    return max(stop for _, stop in times(read(text)[2], seconds))
+
+
 def still(text, box, bold=1.0):
     """The finished drawing as (colour, shapes) layers in pixels, for thumbnails."""
     width, height, strokes = read(text)
