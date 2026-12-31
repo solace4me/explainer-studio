@@ -133,4 +133,6 @@ def save(project, kind, lines):
     target = project / "assets" / "svg" / file_name(kind, lines)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(drawn, encoding="utf-8")
+    from . import pictures  # it uses this file too
+    pictures.remember("diagram", target)
     return f"svg/{target.name}"

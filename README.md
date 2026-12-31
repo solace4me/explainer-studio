@@ -32,7 +32,7 @@ Double click `studio.bat`. The studio opens in its own window and shows seven st
 
 **Export.** Collects the finished files in `Videos\Explainer Studio` with clear names. Files from an earlier export that no longer belong are moved to `Older files`.
 
-**Rights record.** Step 7 lists every voice, face, drawing, model, font and sound in the video, its licence, and whether it is cleared for commercial use. Anything the studio cannot be sure about stays "Check first" until you decide and write why. Your decisions are kept in `brand/rights.json`, and the record is exported with the video. It is a record, not legal advice.
+**Rights record.** The studio knows its own pictures by their exact content, kept in `brand/made.json`, not by their file names. Pictures used only in thumbnails are included. Step 7 lists every voice, face, drawing, model, font and sound in the video, its licence, and whether it is cleared for commercial use. Anything the studio cannot be sure about stays "Check first" until you decide and write why. Your decisions are kept in `brand/rights.json`, and the record is exported with the video. It is a record, not legal advice.
 
 **Search past videos.** Searches every script, opening, description and note. After posting, save the date, views, average watched and your notes in step 7, then sort by what worked.
 

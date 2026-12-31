@@ -206,6 +206,14 @@ def cartoon_scene(project, build, scene, frames, brand, layout, place, begin, wo
     return clip, False
 
 
+def used(project, scenes):
+    """Fingerprints of the pictures in the video, so a replaced one is noticed even when the new file is older."""
+    paths = [project / "assets" / s.image for s in scenes if s.image]
+    if backgrounds.chosen(project) == backgrounds.OWN:
+        paths.append(backgrounds.own_picture(project))
+    return {p.relative_to(project).as_posix(): fingerprint(p) for p in paths if p and p.is_file()}
+
+
 def loudness(build, voice):
     """How loud the narration is, 25 times a second."""
     plain = build / "loudness.wav"
@@ -265,7 +273,7 @@ def with_music(project, build, scenes, voice, cuts, fps):
 def render(project, names):
     project, brand, scenes, voice, words, total, cuts, cloned = plan(project)
     build, exports, fps = project / "build", project / "exports", brand["fps"]
-    shown = presenter_clips.ready(project, scenes, voice, cuts, fps)
+    shown, seen = presenter_clips.ready(project, scenes, voice, cuts, fps), used(project, scenes)
     sound = with_music(project, build, scenes, voice, cuts, fps)
     levels = loudness(build, voice) if any(cartoon.is_cartoon(s.presenter) for s in scenes) else []
     headlines = [(cuts[i] / fps, cuts[i + 1] / fps, s.headline) for i, s in enumerate(scenes)]
@@ -307,4 +315,6 @@ def render(project, names):
         target.with_suffix(".srt").write_text(captions.srt(groups, total), encoding="utf-8")
         print(f"  {name}: {target} ({reused} of {len(scenes)} scenes reused)")
         made.append(target)
+    if set(names) == set(brand["formats"]):
+        (exports / "pictures.json").write_text(json.dumps(seen), encoding="utf-8")
     return made

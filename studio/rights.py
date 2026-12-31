@@ -5,20 +5,16 @@ legal advice. Things that are not clear stay "check" until the person decides,
 and that decision is saved with its date in brand/rights.json.
 """
 import json
-import re
 from datetime import date
 from pathlib import Path
 
-from . import backgrounds, cartoon, music, presenter_clips, voices
+from . import backgrounds, cartoon, music, pictures, presenter_clips, thumbnails, voices
 from .media import RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
 DECISIONS = ROOT / "brand" / "rights.json"
 READ = "2026-12-30"  # when these licences were read
 STATES = {"cleared": "Cleared", "check": "Check first", "no": "Not cleared"}
-# Drawings that were made by hand for this project.
-STARTERS = {"check_yourself", "hooked_link", "host", "leaked_list", "locked_files", "one_key", "phone_address_check", "phone_alert",
-            "qr_sticker", "the_fix", "tried_everywhere"}
 TOOLS = {
     "font": ("Font", "Arial, supplied with Windows", "Microsoft's font rules", "https://learn.microsoft.com/typography/fonts/font-faq",
              "cleared", "Microsoft does not restrict selling graphics made with its Windows fonts, unless the program used is licensed "
@@ -58,21 +54,27 @@ def decide(key, state, note):
     DECISIONS.write_text(json.dumps(known, indent=1), encoding="utf-8")
 
 
-def drawing(project, image):
-    """Where one picture came from, judged by how the studio names its files."""
-    stem = Path(image).stem
-    if stem in STARTERS:
-        return "Drawing made by hand for this project", "Yours", "cleared", ""
-    if stem.startswith("diagram_") and image.startswith("svg/"):
-        return "Diagram made by the studio from your words", "Yours", "cleared", ""
-    if re.match(r"drawing_[a-z_]+$", stem):
-        return "Drawing built from the studio's own icons", "Yours", "cleared", ""
-    if re.search(r"_\d{4}$", stem) and image.startswith("svg/"):
-        return "Drawing made with the picture model and traced by the studio", "Made with FLUX.2 klein 4B", "cleared", ""
-    return "Picture you added yourself", "Unknown", "check", "The studio did not make this picture. Say where it came from and whether you may use it."
+def unknown(kind, project, path):
+    """The key of something brought in. A decision about it holds only for exactly this file."""
+    return f"{kind}:{project.name}/{path.name}:{pictures.mark(path)[:10] if path.is_file() else 'missing'}"
 
 
-def items(project, scenes):
+def used(project, title, scenes):
+    """Every picture and presenter in the video and in its thumbnails, and a problem when the thumbnail list cannot be read."""
+    images = [(project / "assets" / s.image, False) for s in scenes if s.image]
+    faces = [(s.presenter, bool(s.image)) for s in scenes if s.presenter]
+    problem = ""
+    try:
+        versions = thumbnails.read(project, scenes, title) if scenes else []
+    except RenderError as error:
+        versions, problem = [], str(error)
+    images += [(thumbnails.picture(project, v), True) for v in versions if v["image"]]
+    faces += [(v["presenter"], False) for v in versions if v["presenter"]]
+    shown = {path for path, only in images if not only}
+    return [(path, path not in shown) for path in dict.fromkeys(path for path, _ in images)], list(dict.fromkeys(faces)), problem
+
+
+def items(project, scenes, title=""):
     """Everything in this video, as a list of records."""
     found = []
 
@@ -97,26 +99,43 @@ def items(project, scenes):
             tool("listener")
     else:
         own("voice:recording", "Voice", "Your own recording", "Yours", "cleared", "")
-    for face in dict.fromkeys(s.presenter for s in scenes if s.presenter):
+    images, faces, problem = used(project, title, scenes)
+    for face in dict.fromkeys(name for name, _ in faces):
         if cartoon.is_cartoon(face):
             own(f"face:{face}", "Presenter", face, "Yours", "cleared", "A cartoon drawn by the studio's own code. No AI face model or photo is used.")
-        elif re.match(r"face_\d+(_|$)", face):
-            own(f"face:{face}", "Presenter", face, "Made with FLUX.2 klein 4B", "cleared", "An AI made person who does not exist.")
+            continue
+        photos = []
+        for together in sorted({beside for name, beside in faces if name == face}):
+            try:
+                photos.append(presenter_clips.portrait(face, together))
+            except RenderError:  # said clearly when the video is made
+                photos.append(presenter_clips.FACES / f"{face}.png")
+        strange = next((p for p in photos if pictures.origin(p) != "face"), None)
+        if strange:
+            own(unknown("face", project, strange), "Presenter", face, "Unknown", "check", "The studio has no record of making this photo. If it is a real person, you need their written permission.")
         else:
-            own(f"face:{face}", "Presenter", face, "Unknown", "check", "If this is a real person, you need their written permission.")
+            own(f"face:{face}", "Presenter", face, "Made with FLUX.2 klein 4B", "cleared", "An AI made person who does not exist.")
     if any(presenter_clips.needs_clip(s) for s in scenes):
         tool("head")
         tool("lips")
     if backgrounds.chosen(project) == backgrounds.OWN:
-        name = backgrounds.own_picture(project).name
-        own(f"background:{project.name}/{name}", "Background picture", name, "Unknown", "check",
+        picture = backgrounds.own_picture(project)
+        name = picture.name
+        own(unknown("background", project, picture), "Background picture", name, "Unknown", "check",
             "You added this picture yourself. Say where it came from and whether you may use it.")
     traced = False
-    for image in dict.fromkeys(s.image for s in scenes if s.image):
-        kind, licence, clear, note = drawing(project, image)
-        traced = traced or "FLUX" in licence
-        name = Path(image).name
-        own(f"image:{name}" if clear == "cleared" else f"image:{project.name}/{name}", kind, name, licence, clear, note)
+    for path, only in images:
+        where = "It is used only in a thumbnail." if only else ""
+        made = pictures.origin(path)
+        if made and made != "face":
+            kind, licence = pictures.KINDS[made]
+            traced = traced or made == "traced"
+            own(f"image:{path.name}", kind, path.name, licence, "cleared", where)
+        else:
+            why = "The studio has no record of making this picture. Say where it came from and whether you may use it." if path.is_file() else "This file is missing."
+            own(unknown("image", project, path), "Picture you added yourself", path.name, "Unknown", "check", f"{why} {where}".strip())
+    if problem:
+        own(f"thumbnails:{project.name}", "Thumbnails", "thumbnail.txt", "Unknown", "check", f"The list of thumbnails cannot be read, so their pictures were not checked. {problem}")
     if traced or any(f["kind"] == "Presenter" and "FLUX" in f["licence"] for f in found):
         tool("pictures")
     sound = music.settings(project)
@@ -140,7 +159,7 @@ def open_items(found):
 
 def write(project, title, scenes):
     """Save the record as a text file that can be kept beside the exported video."""
-    found = items(project, scenes)
+    found = items(project, scenes, title)
     left = open_items(found)
     rows = [f"Rights record: {title}", f"Written on {date.today()} by Explainer Studio.", "",
             "READY: every item is cleared for commercial use." if not left else

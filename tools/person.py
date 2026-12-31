@@ -24,6 +24,10 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from studio import pictures
+
 MODELS = ROOT / "models" / "person"
 OUT = ROOT / "private" / "person"
 LOG = ROOT / "reports" / "person_log.txt"
@@ -79,7 +83,7 @@ def setup():
     note("The picture tool is ready.")
 
 
-def draw(prompt, target, seed, reference=None):
+def draw(prompt, target, seed, reference=None, kind="face"):
     if not ready():
         raise Stop("The picture tool is not installed yet.")
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -99,6 +103,8 @@ def draw(prompt, target, seed, reference=None):
         with LOG.open("a", encoding="utf-8") as log:
             log.write(result.stdout[-6000:] + "\n")
         raise Stop("The picture could not be made. The details are saved for Claude to read.")
+    if not reference or pictures.origin(reference) == "face":  # a changed photo of a real person is not an invented one
+        pictures.remember(kind, target)
     note(f"  {target.name}, seed {seed}, {time.perf_counter() - began:.0f} s")
 
 

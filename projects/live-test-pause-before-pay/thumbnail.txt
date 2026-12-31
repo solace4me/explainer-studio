@@ -1,0 +1,11 @@
+text: Fake page *danger*
+presenter: face_1_office
+image: svg/a_mobile_phone_with_7238.svg
+
+text: Pay button *trap*
+presenter: face_1_office
+image: svg/diagram_steps_check_the_address_664412.svg
+
+text: Message leads to *loss*
+presenter: face_1_office
+image: svg/a_mobile_phone_with_7238.svg

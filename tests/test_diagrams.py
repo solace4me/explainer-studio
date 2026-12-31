@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from studio import backgrounds, diagrams, doodles, icons, render, rights, script, window, writer
+from studio import backgrounds, diagrams, doodles, icons, pictures, render, rights, script, window, writer
 from studio.media import RenderError
 
 
@@ -111,7 +111,7 @@ class LookTests(unittest.TestCase):
         window.add_diagram(self.project, 0, "do", "One thing\nTwo things")
         scene = script.parse((self.project / "script.md").read_text(encoding="utf-8"))[1][0]
         self.assertEqual(window.sketch(self.project, scene.image), dict(kind="do", text="One thing\nTwo things"))
-        self.assertEqual(rights.drawing(self.project, scene.image)[2], "cleared")
+        self.assertEqual(pictures.origin(self.project / "assets" / scene.image), "diagram")
         text = (self.project / "script.md").read_text(encoding="utf-8").replace("image:", "presenter: face_1\nimage:")
         (self.project / "script.md").write_text(text, encoding="utf-8")
         with self.assertRaisesRegex(RenderError, "whole screen"):

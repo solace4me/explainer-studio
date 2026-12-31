@@ -121,7 +121,7 @@ class ReviewTests(unittest.TestCase):
         seen = []
         self.file("assets/only.png", 1e9)
         (self.project / "thumbnail.txt").write_text("text: Look *here*\nimage: only.png\n", encoding="utf-8")
-        with mock.patch.object(thumbnails, "ffmpeg", lambda *a, **k: seen.append([str(x) for x in a])), \
+        with mock.patch.object(thumbnails, "ffmpeg", lambda *a, **k: (seen.append([str(x) for x in a]), Path(a[-1]).write_bytes(b"x"))), \
                 mock.patch.object(thumbnails, "need_ffmpeg", lambda: None):
             thumbnails.make(self.project)
         self.assertEqual(len(seen), 2)

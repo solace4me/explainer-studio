@@ -273,7 +273,7 @@ function behindCard(){
 const KINDS=[["steps","Steps with arrows","Fake email arrives\nYou open the fake page\nPassword is stolen"],["do","List of things to do","Update your phone\nUse a password manager"],["avoid","List of things to avoid","Never share your code\nDo not click strange links"],["compare","Two sides","Before: weak password\nAfter: strong password"]];
 const chartUrl=d=>"/diagram/"+d.kind+"/"+encodeURIComponent(d.text);
 function maker(s,i){
-  const use=d=>safely(async()=>{if(dirty){tell("Save the script first.");return}await post("diagram",{project:now.name,scene:i,kind:d.kind,text:d.text});await refresh()});
+  const use=d=>safely(async()=>{if(dirty){tell("Save the script first.");return}await post("diagram",{project:now.name,scene:i,kind:d.kind,text:d.text});if(d.typed)delete typedCharts[d.typed];await refresh()});
   const ideas=s.charts.filter(d=>!s.diagram||d.text!==s.diagram.text),wish=el("input",{placeholder:"Such as: show the scam in three steps","aria-label":"What the diagram should show in scene "+(i+1),maxLength:300,oninput:()=>{drafting=true}});
   const ask=()=>{drafting=false;run("diagram",{scene:i,idea:wish.value.trim()})};
   wish.addEventListener("keydown",e=>{if(e.key==="Enter")ask()});
@@ -283,8 +283,10 @@ function maker(s,i){
     now.writer==="ready"?el("div",{class:"wish"},wish,el("button",{class:"small go",disabled:job.running,onclick:ask},s.charts.length?"Another idea":"Suggest one")):null,
     writeIt(s,i,use,ideas[0]));
 }
+const typedCharts={};  // words for a diagram that were typed and not used yet
 function writeIt(s,i,use,idea){
-  const old=s.diagram||idea||{kind:"steps",text:""},kind=el("select",{"aria-label":"Kind of diagram"},KINDS.map(([v,t])=>el("option",{value:v},t))),text=el("textarea",{rows:4,value:old.text,maxLength:400,"aria-label":"Words in the diagram for scene "+(i+1),style:"font-size:14px"}),
+  const mine=now.name+"|"+s.lines.join("|");
+  const old=typedCharts[mine]||s.diagram||idea||{kind:"steps",text:""},kind=el("select",{"aria-label":"Kind of diagram"},KINDS.map(([v,t])=>el("option",{value:v},t))),text=el("textarea",{rows:4,value:old.text,maxLength:400,"aria-label":"Words in the diagram for scene "+(i+1),style:"font-size:14px"}),
     view=el("img",{alt:"Your diagram",hidden:true,style:"width:100%;max-width:300px;background:var(--bg);border-radius:8px;margin:8px 0"}),why=el("div",{class:"soft",style:"font-size:14px"});
   kind.value=old.kind;let wait=0;
   const look=async()=>{
@@ -292,9 +294,10 @@ function writeIt(s,i,use,idea){
     const url=chartUrl({kind:kind.value,text:text.value}),r=await fetch(url);
     if(r.ok){view.src=url;view.hidden=false;why.textContent=""}else{view.hidden=true;why.textContent=(await r.json()).error}
   };
-  kind.addEventListener("change",look);text.addEventListener("input",()=>{drafting=true;clearTimeout(wait);wait=setTimeout(look,350)});
-  return el("details",{ontoggle:e=>{if(e.target.open)look()}},el("summary",{},s.diagram?"Change its words":"Write it yourself"),el("p",{class:"soft",style:"font-size:14px"},"One short line for each box. To choose an icon yourself, start the line with its name, such as [phone] Fake call."),
-    kind,text,why,view,el("button",{class:"small",onclick:()=>use({kind:kind.value,text:text.value})()},s.diagram?"Save the diagram":"Use this diagram"));
+  const keep=()=>{typedCharts[mine]={kind:kind.value,text:text.value}};
+  kind.addEventListener("change",()=>{keep();look()});text.addEventListener("input",()=>{keep();drafting=true;clearTimeout(wait);wait=setTimeout(look,350)});
+  return el("details",{open:Boolean(typedCharts[mine]),ontoggle:e=>{if(e.target.open)look()}},el("summary",{},s.diagram?"Change its words":"Write it yourself"),el("p",{class:"soft",style:"font-size:14px"},"One short line for each box. To choose an icon yourself, start the line with its name, such as [phone] Fake call."),
+    kind,text,why,view,el("button",{class:"small",onclick:()=>use({kind:kind.value,text:text.value,typed:mine})()},s.diagram?"Save the diagram":"Use this diagram"));
 }
 function sounds(){
   const s=now.sound,say={none:"No music",calm:"Calm",hopeful:"Hopeful",curious:"Curious"};
@@ -324,6 +327,7 @@ VIEWS.export=function(){
       ,afterCard()
     ]:empty("Make the video in step 4 first."));
 };
+const reasons={};  // what was typed beside a rights item and not saved yet
 const CLEAR={cleared:["Cleared","ready"],check:["Check first","old"],no:["Not cleared","problem"]};
 function rightsCard(){
   const list=now.rights||[],left=list.filter(r=>r.state!=="cleared");
@@ -333,8 +337,15 @@ function rightsCard(){
     el("details",{},el("summary",{},left.length?"Show the cleared items":"Show all items"),list.filter(r=>r.state==="cleared").map(rightsRow)));
 }
 function rightsRow(r){
-  const note=el("input",{value:r.reason||"",placeholder:"Your reason, such as: permission by email on 3 January",maxLength:400,"aria-label":"Reason for "+r.name,style:"flex:1;min-width:220px"});
-  const put=state=>safely(async()=>{await post("rights",{project:now.name,key:r.key,state,note:note.value});await refresh()});
+  const mine=now.name+"|"+r.key,note=el("input",{value:reasons[mine]??r.reason??"",oninput:()=>{reasons[mine]=note.value},placeholder:"Your reason, such as: permission by email on 3 January",maxLength:400,"aria-label":"Reason for "+r.name,style:"flex:1;min-width:220px"});
+  const put=state=>safely(async()=>{
+    await post("rights",{project:now.name,key:r.key,state,note:note.value});delete reasons[mine];
+    // Only this card is drawn again, so notes being written below it stay as they are.
+    const name=now.name,fresh=await get("/api/project/"+encodeURIComponent(name)),card=$("rights");
+    if(!now||now.name!==name)return;
+    now.rights=fresh.rights;if(!card)return;
+    const open=card.querySelector("details").open,next=rightsCard();card.replaceWith(next);next.querySelector("details").open=open;
+  });
   return el("div",{style:"border-top:1px solid var(--line);padding:10px 0"},el("div",{},el("b",{},r.kind+": "),r.link?r.name:nice(r.name)," ",el("span",{class:"state "+CLEAR[r.state][1]},CLEAR[r.state][0]+(r.decided?" by you, "+r.date:""))),
     el("div",{class:"soft",style:"font-size:14px"},r.licence+(r.note?". "+r.note:"")," ",r.link?el("a",{href:r.link,target:"_blank",rel:"noopener noreferrer",style:"color:var(--cyan)"},"Read the source"):null),
     r.state!=="cleared"||r.decided?el("div",{class:"row",style:"margin:8px 0 0"},note,el("button",{class:"small",onclick:put("cleared")},"Mark as cleared"),r.state!=="no"?el("button",{class:"small",onclick:put("no")},"Not cleared"):null,r.decided?el("button",{class:"small",onclick:put("")},"Undo my decision"):null):null);

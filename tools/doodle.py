@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
 import person
-from studio import script, tracing, writer
+from studio import pictures, script, tracing, writer
 
 STYLE = ("Minimal line drawing of {idea}. Flat front view, a few large simple shapes. Thick, clean, even white outlines on a completely "
          "flat, solid dark navy blue background. Everything is white, except that one small important part may be bright cyan. Only "
@@ -48,7 +48,7 @@ def main(project, number, idea, tries=3):
         print(f"Drawing {n} of {tries}: {idea}", flush=True)
         stem = f"{name}_{random.randrange(1000, 9999)}"
         raw = folder / f"{stem}_raw.png"
-        person.draw(STYLE.format(idea=seen), raw, random.randrange(1, 2**31))
+        person.draw(STYLE.format(idea=seen), raw, random.randrange(1, 2**31), kind="traced")
         try:
             svg, clear = tracing.trace(raw)
         except tracing.TraceError as error:
@@ -56,6 +56,7 @@ def main(project, number, idea, tries=3):
             continue
         (folder / f"{stem}.svg").write_text(svg, encoding="utf-8")
         clear.save(folder / f"{stem}.png")
+        pictures.remember("traced", folder / f"{stem}.svg", folder / f"{stem}.png")
         made.append(stem)
     if not made:
         raise person.Stop("None of the drawings came out clearly. Try simpler words, such as one or two objects.")

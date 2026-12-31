@@ -1,0 +1,34 @@
+{
+ "diagrams": {
+  "9d6994e0582e": [
+   {
+    "kind": "steps",
+    "text": "Check the address\nCall your bank using a trusted number"
+   }
+  ]
+ },
+ "6051883a2332": [
+  "payment_page",
+  "hook>payment_page",
+  "phone>phone_alert",
+  "text_message>link"
+ ],
+ "2df867c76da6": [
+  "text_message>website!warning",
+  "text_message!warning",
+  "text_message>payment_page!warning",
+  "phone>web_address!warning"
+ ],
+ "9d6994e0582e": [
+  "magnifier>web_address!check",
+  "web_address>call_back!check",
+  "magnifier!check",
+  "payment_page>bank!cross"
+ ],
+ "6ba0e174e1b1": [
+  "magnifier>shield!check",
+  "shield>money!check",
+  "magnifier!check",
+  "hook>shield!check"
+ ]
+}

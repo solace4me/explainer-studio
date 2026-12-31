@@ -9,13 +9,14 @@ Each project may have a thumbnail.txt. Every block of lines is one version:
 A word inside *stars* is highlighted. Without a presenter, the drawing is shown
 large instead. Without a thumbnail.txt, one version is made from the script.
 """
+import hashlib
 import json
 import re
 from pathlib import Path
 
 from . import cartoon, doodles, presenter_clips, render, script
 from .captions import clean, colour
-from .media import RenderError, ffmpeg, need_ffmpeg
+from .media import RenderError, ffmpeg, fingerprint, need_ffmpeg
 
 SIZES = {"16x9": (1280, 720), "9x16": (1080, 1920)}
 KEYS = ("text", "presenter", "image")
@@ -44,6 +45,57 @@ def read(project, scenes, title=""):
             raise RenderError("thumbnail.txt: every version needs a text: line.")
         versions.append(version)
     return versions
+
+
+def picture(project, version):
+    """The file that is really drawn. The same drawing is usually kept as an .svg too, which is sharper."""
+    if not version["image"]:
+        return None
+    image = project / "assets" / version["image"]
+    lines = image.parent / "svg" / f"{image.stem}.svg"
+    return lines if image.suffix.lower() != ".svg" and lines.exists() else image
+
+
+def state(project, scenes, title=""):
+    """Changes whenever the words, a picture, a presenter's photo or the brand of any version changes."""
+    def seen(path):
+        return fingerprint(path) if path and path.is_file() else ""
+    parts = [[v["text"], v["image"], seen(picture(project, v)), v["presenter"], seen(presenter_clips.portrait(v["presenter"])) if v["presenter"] else ""]
+             for v in read(project, scenes, title)]
+    return hashlib.sha256(json.dumps([parts, seen(render.ROOT / "brand" / "brand.json")]).encode()).hexdigest()[:16]
+
+
+def made(project):
+    """What the last successful run made: its state and file names. Nothing for thumbnails from before this was kept."""
+    record = project / "exports" / "thumbnails.json"
+    try:
+        return json.loads(record.read_text(encoding="utf-8")) if record.exists() else {}
+    except ValueError:
+        return {}
+
+
+def current(project, count):
+    """The thumbnail files that belong to the versions in use, without left over ones."""
+    files = [p for p in (project / "exports").glob(f"{project.name}_thumbnail_*.jpg") if re.search(r"_thumbnail_\d+_(16x9|9x16)\.jpg$", p.name)]
+    return sorted((p for p in files if 1 <= number(p) <= count), key=lambda p: (number(p), p.name))
+
+
+def number(path):
+    return int(re.search(r"_thumbnail_(\d+)_", path.name)[1])
+
+
+def put_away(project, keep):
+    """Move thumbnails of versions that no longer exist to their own folder. Nothing is deleted."""
+    old = [p for p in (project / "exports").glob(f"{project.name}_thumbnail_*.jpg") if p.name not in keep]
+    for path in old:
+        folder = path.parent / "Older thumbnails"
+        folder.mkdir(exist_ok=True)
+        try:
+            path.replace(folder / path.name)
+        except OSError:
+            print(f"  {path.name} is open in another program, so it was not moved.")
+    if old:
+        print(f"  Moved {len(old)} older thumbnail{'s' if len(old) > 1 else ''} to exports/Older thumbnails")
 
 
 def wide(word):
@@ -142,12 +194,9 @@ def make(project, names=("16x9", "9x16")):
     exports.mkdir(exist_ok=True)
     navy = brand["colours"]["background"][1:]
     r, g, b = (int(navy[i:i + 2], 16) for i in (0, 2, 4))
-    made = []
-    for number, version in enumerate(read(project, scenes, title), 1):
-        image = project / "assets" / version["image"] if version["image"] else None
-        if image and image.suffix.lower() != ".svg":  # the same drawing is usually kept as an .svg too, which is sharper
-            lines = image.parent / "svg" / f"{image.stem}.svg"
-            image = lines if lines.exists() else image
+    done, before = [], state(project, scenes, title)
+    for place_in_list, version in enumerate(read(project, scenes, title), 1):
+        image = picture(project, version)
         if image and not image.exists():
             raise RenderError(f"The drawing {version['image']} was not found in the assets folder.")
         still = image if image and image.suffix.lower() != ".svg" else None
@@ -180,9 +229,17 @@ def make(project, names=("16x9", "9x16")):
                 inputs += ["-i", still]
                 chain += (f"[t];[{2 if face else 1}:v]format=rgba,scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos[d];"
                           f"[t][d]overlay={x}+({w}-w)/2:{y}+({h}-h)/2")
-            target = exports / f"{project.name}_thumbnail_{number}_{name}.jpg"
+            target = exports / f"{project.name}_thumbnail_{place_in_list}_{name}.jpg"
+            part = build / target.name
             ffmpeg(*inputs, "-filter_complex", chain + ",ass=thumbnail.ass,format=yuvj444p", "-frames:v", "1",
-                   "-q:v", "2", target, cwd=build)
-            made.append(target)
+                   "-q:v", "2", part, cwd=build)
+            done.append((part, target))
         (build / "thumbnail.ass").unlink()
-    return made
+    # The finished set replaces the old one only when every picture worked.
+    for part, target in done:
+        part.replace(target)
+    files = [target for _, target in done]
+    if set(names) == set(SIZES):
+        put_away(project, {p.name for p in files})
+        (exports / "thumbnails.json").write_text(json.dumps(dict(state=before, files=[p.name for p in files])), encoding="utf-8")
+    return files

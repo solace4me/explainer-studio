@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from . import backgrounds, cartoon, describe, diagrams, exporter, icons, library, music, presenter_clips, render, rights, script, voices, writer
+from . import backgrounds, cartoon, describe, diagrams, exporter, icons, library, music, pictures, presenter_clips, render, rights, script, thumbnails, voices, writer
 from .media import AUDIO, RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -92,6 +92,7 @@ def built(project, spec):
     target = project / "assets" / "svg" / icons.file_name(spec)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(icons.build(spec), encoding="utf-8")
+    pictures.remember("icons", target)
     return f"svg/{target.name}"
 
 
@@ -160,7 +161,7 @@ def details(name):
         info["status"] = dict(script="problem")
         return info
     info["title"] = title
-    info["rights"], info["after"] = rights.items(project, scenes), library.load(project)
+    info["rights"], info["after"] = rights.items(project, scenes, title), library.load(project)
     ideas = writer.ideas(project)
     info["scenes"] = [dict(role=s.role, headline=s.headline, image=s.image, presenter=s.presenter, motion=s.motion, lines=s.lines, diagram=sketch(project, s.image), charts=ideas.get("diagrams", {}).get(writer.words_key(s)) or [d for d in [writer.plain_diagram(s)] if d],
                            ideas=writer.best_drawings(" ".join(s.lines), saved(ideas, s), s.role),
@@ -177,8 +178,12 @@ def details(name):
     ending = "_cloned" if state["use"] == "clone" else ""
     videos = [exports / f"{name}_{shape}{ending}.mp4" for shape in ("9x16", "16x9")]
     info["videos"] = [dict(name=v.name, video=link(project, v)) for v in videos if v.exists()]
-    pictures = sorted(exports.glob(f"{name}_thumbnail_*.jpg"))
-    info["thumbnails"] = [dict(name=p.name, picture=link(project, p)) for p in pictures]
+    try:
+        versions, state_now = thumbnails.read(project, scenes, title), thumbnails.state(project, scenes, title)
+    except RenderError:  # said clearly when they are made
+        versions, state_now = [], "unreadable"
+    shots, last = thumbnails.current(project, len(versions)), thumbnails.made(project)
+    info["thumbnails"] = [dict(name=p.name, picture=link(project, p)) for p in shots]
 
     words = changed(project / "script.md", project / "voice" / "voice.json", *([own] if own and state["use"] != "clone" else []))
     voiced = all(x["sound"] for x in info["lines"]) if state["use"] == "clone" else bool(own)
@@ -205,14 +210,24 @@ def details(name):
     if record.exists():
         info["exported"] = json.loads(record.read_text(encoding="utf-8"))
     drawn = changed(ROOT / "brand" / "brand.json", *(project / "assets" / s.image for s in scenes if s.image))
+    sources = [p for p in (thumbnails.picture(project, v) for v in versions) if p]
+    if state_now == "unreadable":
+        pictured = "old"
+    elif last:
+        pictured = "todo" if not shots else "ready" if last["state"] == state_now and {p.name for p in shots} == set(last["files"]) else "old"
+    else:
+        pictured = compare(shots, min((p.stat().st_mtime for p in shots), default=0), changed(project / "thumbnail.txt", project / "script.md", ROOT / "brand" / "brand.json", *sources), changed(*photos))
+    filmed = compare(len(info["videos"]) == 2, min((v.stat().st_mtime for v in videos if v.exists()), default=0), words, drawn,
+                     changed(*final_clips), changed(project / "sound.json", project / "look.json", *([backgrounds.own_picture(project)] if info["background"] == backgrounds.OWN else [])))
+    seen = exports / "pictures.json"
+    if filmed == "ready" and seen.exists() and json.loads(seen.read_text(encoding="utf-8")) != render.used(project, scenes):
+        filmed = "old"
     info["status"] = dict(
         script="ready", voice="ready" if voiced else "todo",
         presenter=her,
-        video=compare(len(info["videos"]) == 2, min((v.stat().st_mtime for v in videos if v.exists()), default=0), words, drawn,
-                      changed(*final_clips), changed(project / "sound.json", project / "look.json", *([backgrounds.own_picture(project)] if info["background"] == backgrounds.OWN else []))),
-        thumbnails=compare(pictures, min((p.stat().st_mtime for p in pictures), default=0), changed(project / "thumbnail.txt", project / "script.md"), drawn, changed(*photos)),
+        video=filmed, thumbnails=pictured,
         description=compare(info["description"], changed(project / "description.txt"), changed(project / "script.md")),
-        export=compare(info["exported"], changed(record), changed(*videos, *pictures, project / "description.txt")))
+        export=compare(info["exported"], changed(record), changed(*videos, *shots, project / "description.txt")))
     return info
 
 
@@ -431,6 +446,8 @@ def commands(project, step, body):
         return [("Thinking of a diagram", [*write, "diagram", project, body["scene"], wish])]
     if step == "export":
         number = body.get("thumbnail", 1)
+        if info["thumbnails"] and not any(f"_thumbnail_{number}_" in x["name"] for x in info["thumbnails"]):
+            raise RenderError("That thumbnail is from an older version. Open step 7 again and choose one of the current ones.")
         ending = "_cloned" if current["use"] == "clone" else ""
 
         def collect():
