@@ -69,6 +69,29 @@ summary{cursor:pointer;margin-top:10px;font-size:14px;color:var(--cyan)}
 .empty{border:1px dashed var(--line);border-radius:10px;padding:22px;color:var(--soft)}
 @media(max-width:900px){.app{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}main{padding:20px 16px 50px}.steps{grid-template-columns:repeat(3,minmax(0,1fr))}.two,.videos{grid-template-columns:1fr}.line{grid-template-columns:28px minmax(0,1fr)}.line audio,.line .acts{grid-column:2}}
 @media(max-width:480px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* On a normal screen this behaves like a program: the window stays still and only the panels scroll. */
+@media(min-width:901px){
+body{overflow:hidden}
+.app{height:100vh;min-height:0}
+aside{display:flex;flex-direction:column;min-height:0;padding-bottom:14px}
+#list{flex:1;min-height:60px;overflow-y:auto}
+aside .new{flex:none}
+main{display:flex;flex-direction:column;min-height:0;height:100vh;max-width:none;padding:16px 24px 14px}
+#page{flex:1;min-height:0;display:flex;flex-direction:column}
+.top{margin-bottom:12px;flex:none}.top h2{font-size:21px}
+.steps{margin-bottom:12px;flex:none}.steps button{padding:7px 10px;font-size:15px}.steps b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.view video{max-height:64vh}
+.view{flex:1;min-height:0;overflow-y:auto;border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.view.fixed{overflow:hidden;display:flex;flex-direction:column}
+.view.fixed .how{margin-bottom:12px}
+.view .two{flex:1;min-height:0}
+.view .write{display:flex;flex-direction:column;min-height:0}
+.view .write textarea{flex:1;min-height:0;resize:none}
+.view .write .row{margin:10px 0 0}
+.view .scenes{min-height:0;overflow-y:auto;padding-right:8px}
+#job{position:static;flex:none;margin-top:12px;padding:8px 14px}#job pre{max-height:130px}
+.view,.scenes,#list,#log,textarea{scrollbar-width:thin;scrollbar-color:var(--line) transparent;overscroll-behavior:contain}
+}
 </style>
 </head>
 <body>
@@ -118,17 +141,26 @@ const run=safely(async(name,extra={})=>{
 function side(){
   $("list").replaceChildren(...all.map(p=>el("button",{class:now&&now.name===p.name?"on":"",onclick:()=>leave()&&open(p.name)},p.name,el("small",{},p.title))));
 }
-function draw(){drafting=false;
+const PANELS=[".view",".scenes","#list"];let place="";
+function draw(){
+  // The panels stay where they were when the same step is drawn again.
+  const here=(now?now.name:"")+"/"+step,at=PANELS.map(q=>document.querySelector(q)?.scrollTop||0);
+  paint();
+  PANELS.forEach((q,i)=>{const n=document.querySelector(q);if(n&&(here===place||q==="#list"))n.scrollTop=at[i]});
+  if(here!==place)document.querySelector("#list .on")?.scrollIntoView({block:"nearest"});
+  place=here;
+}
+function paint(){drafting=false;
   side();
   const at=document.activeElement&&document.activeElement.id;
-  if(!now){$("page").replaceChildren(shelf?libraryPage():start());return}
+  if(!now){$("page").replaceChildren(el("div",{class:"view"},shelf?libraryPage():start()));return}
   const parts=[
     el("div",{class:"top"},el("div",{},el("h2",{},now.title||now.name),el("div",{class:"soft"},now.name+(now.seconds?` · about ${now.seconds} seconds when spoken`:""))),
       el("button",{class:"main go",disabled:job.running||!!now.error,onclick:()=>run("everything")},"Make everything")),
     el("div",{class:"steps",role:"group","aria-label":"Steps"},STEPS.map(([id,label],i)=>{
       const s=now.status[id]||"";
       return el("button",{id:"step-"+id,class:step===id?"on":"","aria-pressed":String(step===id),onclick:()=>{if(leave()){dirty=false;step=id;draw()}}},el("b",{},`${i+1}. ${label}`),el("span",{class:"state "+s},STATES[s]||"Waiting"))})),
-    (now.error&&step!=="script")?el("div",{class:"empty"},"Fix the script first: "+now.error):VIEWS[step]()];
+    (now.error&&step!=="script")?el("div",{class:"empty"},"Fix the script first: "+now.error):el("div",{class:"view"+(step==="script"?" fixed":""),tabIndex:-1},step==="script"?[...VIEWS.script().childNodes]:VIEWS[step]())];
   $("page").replaceChildren(...parts);
   if(at&&$(at))$(at).focus();
 }
@@ -181,10 +213,8 @@ const VIEWS={
   script(){
     return el("div",{},how("Write the script","Each scene has a part in the story, a headline, and the words that are spoken, one sentence on each line. The software reads this file for every other step."),
       now.error?el("div",{class:"card",style:"border-color:var(--red)"},now.error):null,
-      helper("Write headlines and find drawings","scenes",now.scenes.some(s=>!s.headline)?"Some scenes have no headline yet. The writing helper can fill them in and choose drawings for scenes that have none. Your own choices stay as they are.":"The writing helper can suggest new drawings for each scene. Your own choices stay as they are."),
-      who(),
-      el("div",{class:"two"},el("div",{},editor("script",26,"Script")),
-        el("div",{},now.scenes.map((s,i)=>el("div",{class:"card scene"},picture(s),el("div",{},el("span",{class:"tag"},`${i+1}. ${s.role}`),el("p",{},s.headline||"No headline"),chooser(s,i),together(s,i),wish(s,i),maker(s,i)))))));
+      el("div",{class:"two"},el("div",{class:"write"},editor("script",26,"Script")),
+        el("div",{class:"scenes"},helper("Write headlines and find drawings","scenes",now.scenes.some(s=>!s.headline)?"Some scenes have no headline yet. The writing helper can fill them in and choose drawings for scenes that have none. Your own choices stay as they are.":"The writing helper can suggest new drawings for each scene. Your own choices stay as they are."),who(),now.scenes.map((s,i)=>el("div",{class:"card scene"},picture(s),el("div",{},el("span",{class:"tag"},`${i+1}. ${s.role}`),el("p",{},s.headline||"No headline"),chooser(s,i),together(s,i),wish(s,i),maker(s,i)))))));
   },
   voice(){
     const v=now.voice,c=el("select",{id:"voice","aria-label":"Voice"},v.names.map(n=>el("option",{value:n},n)),v.recording?el("option",{value:"recording"},"My own recording"):null);
@@ -236,7 +266,7 @@ const VIEWS={
 };
 function behindCard(){
   const put=background=>safely(async()=>{await post("look",{project:now.name,background});await refresh()});
-  return el("div",{class:"card",id:"behind"},el("strong",{},"Background"),el("p",{class:"soft"},"This is shown behind the drawings. To use your own picture, save it as background.png or background.jpg in this video's assets folder, then refresh the page. It is made soft and dark, so the words stay easy to read."),
+  return el("div",{class:"card",id:"behind"},el("strong",{},"Background"),el("p",{class:"soft"},"This is shown behind the drawings. To use your own picture, save it as background.png or background.jpg in this video's assets folder, then press F5. It is made soft and dark, so the words stay easy to read."),
     el("div",{class:"options",style:"grid-template-columns:repeat(auto-fill,minmax(150px,1fr))"},now.backgrounds.map(b=>el("button",{"aria-pressed":String(b===now.background),style:"padding:6px;text-align:left"+(b===now.background?";border-color:var(--cyan)":""),onclick:put(b)},
       el("img",{src:"/background/"+encodeURIComponent(now.name)+"/"+encodeURIComponent(b),alt:"",loading:"lazy"}),b.charAt(0).toUpperCase()+b.slice(1),b===now.background?" ✓":""))));
 }

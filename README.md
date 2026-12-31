@@ -12,7 +12,7 @@ No Python packages are needed to make videos from a recording. Double click `che
 
 ## The studio window
 
-Double click `studio.bat`. The studio opens in your browser and shows seven steps for each video: script, voice, presenter, video, thumbnails, description and export. Every step explains what it does, shows its progress and lets you check the result. **Make everything** runs them all. Keep the black window open while you work.
+Double click `studio.bat`. The studio opens in its own window and shows seven steps for each video: script, voice, presenter, video, thumbnails, description and export. Every step explains what it does, shows its progress and lets you check the result. **Make everything** runs them all. Keep the black window open while you work.
 
 **Writing helper.** It writes headlines, thumbnail ideas, titles and descriptions from your script, on this computer. It uses the Qwen3 4B model that `person.bat` downloads, and a small engine ([llama.cpp](https://github.com/ggml-org/llama.cpp), 32 MB) that the window offers to download. Always read what it writes.
 
@@ -23,6 +23,8 @@ Double click `studio.bat`. The studio opens in your browser and shows seven step
 **Backgrounds.** Step 4 offers plain, glow, dots, grid and waves. To use your own picture, save it as `background.png` or `background.jpg` in the video's `assets` folder. It is made soft and dark so that words stay readable.
 
 **Cartoon presenter.** Besides the realistic presenters there is `cartoon_ada`, a character drawn by the studio itself. Choose her under **Presenter for this video** in step 1, or for one scene at a time. Her mouth follows the sounds of each word, she blinks and moves her head, and she can share the screen with a drawing. She needs no clips, no graphics card and no AI face model, so step 3 is skipped.
+
+**Camera movement.** When a realistic presenter has the screen to herself, the camera moves slowly closer and back again. Write `motion: none` in a scene to keep it still.
 
 **Presenter with a drawing.** A scene can show both: she sits below the drawing in tall videos and beside it in wide ones. This works for looks that also have a `_navy` picture in `private/person/faces/`.
 

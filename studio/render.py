@@ -15,6 +15,20 @@ TOGETHER = {"9x16": dict(image_box=[140, 390, 800, 330], presenter=[180, 500, 72
 CARTOON = {"9x16": [40, 290, 1000], "16x9": [600, 60, 720]}
 CARTOON_TOGETHER = {"9x16": [200, 650, 680], "16x9": [1150, 50, 660]}
 
+CAMERA = 0.07       # how much closer the camera comes to a realistic presenter
+CAMERA_SECONDS = 6  # one move in and out again takes about this long
+
+
+def camera(frames, fps):
+    """Slowly in towards her face and out again, always starting and ending at the normal size."""
+    turns = max(1, round(frames / fps / CAMERA_SECONDS))
+    closer = round(CAMERA * min(1, frames / fps / turns / 4), 4)  # a short scene gets a smaller move, not a faster one
+    # Every corner is moved by a part of a pixel at a time, so a slow move does not shake.
+    part = f"(1-1/(1+{closer}*(1-cos(2*PI*on*{turns}/{max(1, frames - 1)}))/2))"
+    left, right, top, bottom = f"W*0.5*{part}", f"W-W*0.5*{part}", f"H*0.4*{part}", f"H-H*0.6*{part}"
+    points = ":".join(f"{n}='{v}'" for n, v in zip(("x0", "y0", "x1", "y1", "x2", "y2", "x3", "y3"), (left, top, right, top, left, bottom, right, bottom)))
+    return f"perspective={points}:interpolation=cubic:sense=source:eval=frame"
+
 
 def find_voice(project):
     found = [p for p in sorted((project / "assets").glob("voice.*")) if p.suffix.lower() in AUDIO]
@@ -135,27 +149,28 @@ def doodle_scene(project, build, scene, frames, brand, layout, her=None, back=No
     return clip, False
 
 
-def presenter_scene(build, clip, frames, brand, layout, back=None):
+def presenter_scene(build, clip, frames, brand, layout, back=None, moving=True):
     """Fit the presenter's clip to one scene: full screen when tall, centred when wide."""
-    key = json.dumps([fingerprint(clip), frames, brand["fps"], brand["colours"]["background"], layout["size"]] + ([back.name] if back else []))
+    key = json.dumps([fingerprint(clip), frames, brand["fps"], brand["colours"]["background"], layout["size"]] + ([back.name] if back else []) + ([CAMERA, CAMERA_SECONDS] if moving else []))
     made = build / f"scene_{hashlib.sha256(key.encode()).hexdigest()[:16]}.mp4"
     if made.exists():
         return made, True
     width, height = layout["size"]
     fit = "increase" if height > width else "decrease"
+    move = camera(frames, brand["fps"]) + "," if moving else ""
     part = made.with_name("part_" + made.name)
     if back and width > height:  # she stands in the middle, with the background on both sides
         ffmpeg("-loop", "1", "-framerate", brand["fps"], "-i", back, "-i", clip, "-an", "-filter_complex",
                f"[1:v]fps={brand['fps']},scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1,"
-               "tpad=stop=-1:stop_mode=clone[p];[0:v][p]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]", "-map", "[v]",
+               "tpad=stop=-1:stop_mode=clone," + move + "null[p];[0:v][p]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]", "-map", "[v]",
                "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", part)
         part.replace(made)
         return made, False
     ffmpeg("-i", clip, "-an", "-vf",
            f"fps={brand['fps']},scale={width}:{height}:force_original_aspect_ratio={fit}:force_divisible_by=2:flags=lanczos,"
-           f"crop='min(iw,{width})':'min(ih,{height})',"
+           f"crop='min(iw,{width})':'min(ih,{height})',tpad=stop=-1:stop_mode=clone,{move}"  # the camera moves inside her frame
            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:0x{brand['colours']['background'][1:]},setsar=1,"
-           "tpad=stop=-1:stop_mode=clone,format=yuv420p",
+           "format=yuv420p",
            "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", part)
     part.replace(made)
     return made, False
@@ -270,7 +285,7 @@ def render(project, names):
                 clip, cached = doodle_scene(project, build, scene, frames, brand, {**layout, **TOGETHER[name]}, shown[i],
                                             backgrounds.around_her(back, TOGETHER[name]["presenter"], brand["colours"]["background"]) if back else None)
             elif scene.presenter:
-                clip, cached = presenter_scene(build, shown[i], frames, brand, layout, back)
+                clip, cached = presenter_scene(build, shown[i], frames, brand, layout, back, scene.motion != "none")
             elif scene.image.lower().endswith(".svg"):
                 clip, cached = doodle_scene(project, build, scene, frames, brand, layout, back=back)
             else:

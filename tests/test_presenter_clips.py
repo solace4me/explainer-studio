@@ -43,5 +43,20 @@ class TogetherTests(unittest.TestCase):
                 presenter_clips.portrait("face_2", True)
 
 
+class CameraTest(unittest.TestCase):
+    def test_it_starts_and_ends_at_the_normal_size(self):
+        import math
+        from studio import render
+        for frames in (1, 60, 180, 400):
+            text = render.camera(frames, 30)
+            x0 = text.split("x0='")[1].split("'")[0]
+            values = [eval(x0, dict(W=1080, PI=math.pi, cos=math.cos, on=n)) for n in range(frames)]
+            self.assertLess(max(abs(values[0]), abs(values[-1])), 0.01)
+            self.assertLess(max(values), 1080 * render.CAMERA / 2)
+            if frames > 30:
+                self.assertGreater(max(values), 15)
+                self.assertLess(max(abs(a - b) for a, b in zip(values, values[1:])), 1.5)
+
+
 if __name__ == "__main__":
     unittest.main()
