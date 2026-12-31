@@ -152,6 +152,22 @@ class ReviewTests(unittest.TestCase):
             jobs.work([("Long step", [sys.executable, "-c", "import time; time.sleep(30)"]), ("Next", [sys.executable, "-c", "1"])])
         self.assertEqual((len(made), jobs.state["result"]), (1, "stopped"))
 
+    def test_the_programs_using_the_most_memory_are_named(self):
+        rows = '"chrome.exe","1","Console","1","1,048,576 K"\n"chrome.exe","2","Console","1","1,048,576 K"\n"vmmem","3","Services","0","3,145,728 K"\n' \
+               '"svchost.exe","4","Services","0","9,000,000 K"\n"tiny.exe","5","Console","1","1,000 K"\n'
+        self.assertEqual(her_video.used_by(rows), "vmmem 3.0 GB, chrome 2.0 GB")
+
+    def test_a_step_that_dies_without_a_word_is_tried_once_more(self):
+        python = self.root / "env" / "Scripts" / "python.exe"
+        python.parent.mkdir(parents=True)
+        python.write_bytes(b"")
+        answers = [types.SimpleNamespace(returncode=3221225477, stderr="W1230 NOTE: Redirects are not supported"), types.SimpleNamespace(returncode=0, stderr="")]
+        with mock.patch.object(her_video, "ROOT", self.root), mock.patch.object(her_video, "LOG", self.root / "log.txt"), \
+                mock.patch.object(her_video.time, "sleep"), mock.patch.object(her_video.subprocess, "run", side_effect=answers) as run:
+            her_video.stage("env", "her_clip.py", "lips")
+        self.assertEqual(run.call_count, 2)
+        self.assertIn("0xc0000005", (self.root / "log.txt").read_text())
+
     def test_too_little_memory_is_tried_again_and_then_explained(self):
         python = self.root / "env" / "Scripts" / "python.exe"
         python.parent.mkdir(parents=True)

@@ -9,7 +9,7 @@ import re
 from datetime import date
 from pathlib import Path
 
-from . import music, voices
+from . import backgrounds, music, voices
 from .media import RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -63,6 +63,8 @@ def drawing(project, image):
     stem = Path(image).stem
     if stem in STARTERS:
         return "Drawing made by hand for this project", "Yours", "cleared", ""
+    if stem.startswith("diagram_") and image.startswith("svg/"):
+        return "Diagram made by the studio from your words", "Yours", "cleared", ""
     if re.match(r"drawing_[a-z_]+$", stem):
         return "Drawing built from the studio's own icons", "Yours", "cleared", ""
     if re.search(r"_\d{4}$", stem) and image.startswith("svg/"):
@@ -103,6 +105,10 @@ def items(project, scenes):
     if any(s.presenter for s in scenes):
         tool("head")
         tool("lips")
+    if backgrounds.chosen(project) == backgrounds.OWN:
+        name = backgrounds.own_picture(project).name
+        own(f"background:{project.name}/{name}", "Background picture", name, "Unknown", "check",
+            "You added this picture yourself. Say where it came from and whether you may use it.")
     traced = False
     for image in dict.fromkeys(s.image for s in scenes if s.image):
         kind, licence, clear, note = drawing(project, image)

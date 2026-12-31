@@ -17,7 +17,7 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-from . import describe, icons, script
+from . import describe, diagrams, icons, script
 from .media import RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -233,6 +233,118 @@ def scene_ideas(writer, title, scenes):
     return out
 
 
+# Diagrams
+
+NOT = r"\b(no|not|never|cannot|stop|avoid|without|off|\w+n't)\b"
+ACTIONS = "(?:check|turn|call|open|ask|use|delete|update|install|change|tell|report|choose|look|stop|hang|go|search|remember)"
+KIND_HELP = {"steps": "steps for things that happen one after another, such as how a scam works",
+             "do": "do for a list of advice", "avoid": "avoid for a list of things people must not do",
+             "compare": "compare for exactly two sides, with lines such as Before: weak password and After: strong password"}
+
+
+def faithful(kind, line, scene, extra=""):
+    """True when a label says what the scene says. Losing a "never" would turn a warning into advice."""
+    words = {w[:4] for w in main_words(line)}
+    known = {w[:4] for w in main_words(" ".join(scene.lines) + " " + scene.headline + " " + extra)}
+    if not words or len(words & known) * 2 < len(words):
+        return False
+    # A "not" also covers the rest of its list, so a comma or "and" only ends a part when a new action follows.
+    parts = [p for p in re.split(rf"[.;?!]|\b(?:but|so|then|instead)\b|(?:,| and) (?={ACTIONS}\b)", " ".join(scene.lines).lower().replace("\u2019", "'")) if p.strip()]
+    from_scene = max(parts, key=lambda p: len(words & {w[:4] for w in main_words(p)}))
+    if not words & {w[:4] for w in main_words(from_scene)}:
+        return bool(extra)  # it comes from what the person asked for
+    said_not, says_not = bool(re.search(NOT, from_scene)), bool(re.search(NOT, line.lower()))
+    if kind == "avoid":
+        return said_not or scene.role in ("hook", "story")
+    return said_not == says_not
+
+
+def checked(answer, scene, source, extra=""):
+    """A complete diagram as {kind, text}, or None when any line is wrong."""
+    kind, rows = (answer or {}).get("kind"), []
+    if kind not in diagrams.KINDS:
+        return None
+    for row in answer.get("lines", []):
+        words = tidy(row.get("words", "")).rstrip(".")
+        words = words[:1].upper() + words[1:]
+        label = words.split(":", 1)[-1] if kind == "compare" else words
+        if not good(label, 1, 8, source + " " + extra) or not faithful(kind, label, scene, extra) or words.lower() in [r.split("] ")[-1].lower() for r in rows]:
+            return None
+        icon = row.get("icon", "none")
+        needed = kind in ("steps", "compare") and icon in icons.ICONS and not icons.mentioned(label)
+        rows.append(f"[{icon}] {words}" if needed else words)
+    try:
+        diagrams.build(kind, rows)
+    except RenderError:
+        return None
+    return dict(kind=kind, text="\n".join(rows))
+
+
+def diagram_idea(writer, title, scenes, n, wish="", before=()):
+    """The helper's diagram for one scene, or None when the scene does not suit one."""
+    scene, source = scenes[n], told(title, scenes)
+    shown = block(words=TEXT, icon=dict(type="string", enum=["none", *icons.ICONS]))
+    kinds = list(diagrams.KINDS) if wish or before else ["steps", "do", "avoid", "none"]
+    schema = block(kind=dict(type="string", enum=kinds), lines=listed(shown, 2, 4))
+    old = "\n".join(d["text"].replace("\n", " / ") for d in before)
+    for attempt in range(4):
+        answer = writer.ask(
+            f"The whole script, for context:\n{source}\n\nMake a simple diagram for scene {n + 1} only. Its words are: {' '.join(scene.lines)}\n\n"
+            + (f"The person asked for this: {wish}\n\n" if wish else "")
+            + (f"These were already suggested, so make something different: {old}\n\n" if old else "")
+            + f"kind: {'; '.join(KIND_HELP[k] for k in kinds if k != 'none')}"
+            + ("" if wish or before else "; none when the scene has only one idea") + ".\n"
+            "lines: 2 to 4 boxes in the right order. words is a very short label of 2 to 5 words, at most 32 letters. Say only what this scene says. "
+            "Keep words like not, never and off, because without them the meaning turns around. icon is an object that fits the label, or none.",
+            schema, attempt + len(before)) or {}
+        if answer.get("kind") == "none":
+            return None
+        found = checked(answer, scene, source, wish)
+        if found and found["text"].lower() not in [d["text"].lower() for d in before]:
+            return found
+    return None
+
+
+def plain_diagram(scene):
+    """A list made only by cutting the scene's own sentences, for when the helper has no good idea."""
+    if scene.role != "solution":
+        return None
+    rows = []
+    for sentence in re.split(r"(?<=[.?!])\s+", " ".join(scene.lines)):
+        for part in re.split(rf",? and (?={ACTIONS}\b)", sentence.strip(" .?!")):
+            part = re.sub(r"^(?:so|then|and|today|first|next|now|instead),? ", "", part.strip(), flags=re.IGNORECASE)
+            rows.append(part[:1].upper() + part[1:])
+    if len(rows) != len(set(rows)) or any(re.search(NOT, r.lower()) and not re.match(r"(?i)turn off|hang up|stop|do not|don't|never", r) for r in rows if len(r) > 40):
+        return None
+    try:
+        diagrams.build("do", rows)
+    except RenderError:
+        return None
+    return dict(kind="do", text="\n".join(rows))
+
+
+def keep_diagram(project, scene, idea):
+    """Remember a suggestion for these words, newest first, at most three."""
+    saved = ideas(project)
+    rows = saved.setdefault("diagrams", {}).setdefault(words_key(scene), [])
+    rows[:] = [idea, *[r for r in rows if r["text"] != idea["text"]]][:3]
+    (project / "ideas.json").write_text(json.dumps(saved, indent=1), encoding="utf-8")
+
+
+def suggest_diagram(project, writer, number, wish=""):
+    """One new suggestion for one scene, asked for by the person."""
+    title, scenes = script.parse((project / "script.md").read_text(encoding="utf-8-sig"))
+    if not 0 <= number < len(scenes):
+        raise RenderError("That scene no longer exists.")
+    scene = scenes[number]
+    before = ideas(project).get("diagrams", {}).get(words_key(scene), [])
+    idea = diagram_idea(writer, title, scenes, number, wish, before) or (None if before else plain_diagram(scene))
+    if not idea:
+        raise RenderError("The writing helper found no good diagram this time. Describe what you want in other words, or write the lines yourself.")
+    keep_diagram(project, scene, idea)
+    print("  " + idea["text"].replace("\n", " / "), flush=True)
+
+
 BAD = r"\b(trap|fake|scam|danger|dangerous|risky|lie|lies|bad|unsafe|broken|virus|stolen)\b"
 SMALL = set("your you this that these those with from what when does really still never not can may be is are the and for who".split())
 
@@ -349,9 +461,20 @@ def fill_scenes(project, writer, use):
     path = project / "script.md"
     text = path.read_text(encoding="utf-8-sig")
     title, scenes = script.parse(text)
-    saved = {k: v for k, v in ideas(project).items() if isinstance(v, list)}
+    saved = {k: v for k, v in ideas(project).items() if isinstance(v, list) or k == "diagrams"}
     found = scene_ideas(writer, title, scenes) if writer else \
         [dict(headline="", drawings=icons.suggest(" ".join(s.lines), s.role)) for s in scenes]
+    charts = {}
+    for n, scene in enumerate(scenes):
+        if scene.role in ("story", "solution"):
+            chart = (diagram_idea(writer, title, scenes, n) if writer else None) or plain_diagram(scene)
+            if chart:
+                charts[n] = chart
+                rows = saved.setdefault("diagrams", {}).setdefault(words_key(scene), [])
+                rows[:] = [chart, *[r for r in rows if r["text"] != chart["text"]]][:3]
+    # A diagram is used by itself for the advice and for one explanation. Too many in one video would feel like a lesson.
+    free = [n for n in charts if not scenes[n].presenter and not scenes[n].image]
+    drawn = [n for n in free if scenes[n].role == "solution"][:1] + [n for n in free if scenes[n].role == "story" and charts[n]["kind"] == "steps"][:1]
     for n, (scene, idea) in enumerate(zip(scenes, found)):
         if not scene.headline and not idea["headline"] and writer:
             print(f"  Scene {n + 1}: no good headline this time. Try again, or write your own.", flush=True)
@@ -359,7 +482,10 @@ def fill_scenes(project, writer, use):
             text = script.change(text, n, {"headline": idea["headline"]})
             print(f"  Scene {n + 1} headline: {idea['headline']}", flush=True)
         saved[words_key(scene)] = idea["drawings"]
-        if not scene.presenter and not scene.image:
+        if n in drawn:
+            text = script.change(text, n, {"image": diagrams.save(project, charts[n]["kind"], charts[n]["text"].splitlines())})
+            print(f"  Scene {n + 1} diagram: {charts[n]['text']}".replace("\n", " / "), flush=True)
+        elif not scene.presenter and not scene.image:
             text = script.change(text, n, {"image": use(idea["drawings"][0])})
             print(f"  Scene {n + 1} drawing: {idea['drawings'][0].replace('_', ' ').replace('>', ' to ').replace('!', ', ')}", flush=True)
     path.write_text(text, encoding="utf-8")

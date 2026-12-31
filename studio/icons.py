@@ -111,6 +111,15 @@ def file_name(spec):
     return "drawing_" + "_to_".join(names) + (f"_{mark}" if mark else "") + ".svg"
 
 
+def placed(drawing, x, y, scale, line=11):
+    """One icon or sign at a place and size, with lines of the same thickness at every size."""
+    thin = line / scale
+    drawing = drawing.replace("~c", 'stroke="#27D3F5"').replace("~g", 'stroke="#FFD93B"')
+    # Widths are written for a line of 5, and stay in proportion at every size.
+    drawing = re.sub(r'stroke-width="([\d.]+)"', lambda m: f'stroke-width="{float(m.group(1)) * (0.72 if scale > 2.5 else 1):.1f}"', drawing)
+    return f'<g transform="translate({x:.0f} {y:.0f}) scale({scale})" stroke-width="{thin:.2f}">{drawing}</g>'
+
+
 def build(spec):
     """The .svg text of one drawing."""
     names, mark = read(spec)
@@ -118,11 +127,7 @@ def build(spec):
     line = 11 if len(names) < 3 else 10
 
     def put(drawing, x, y, scale):
-        thin = line / scale
-        drawing = drawing.replace("~c", 'stroke="#27D3F5"').replace("~g", 'stroke="#FFD93B"')
-        # Widths are written for a line of 5, and stay in proportion at every size.
-        drawing = re.sub(r'stroke-width="([\d.]+)"', lambda m: f'stroke-width="{float(m.group(1)) * (0.72 if scale > 2.5 else 1):.1f}"', drawing)
-        return f'<g transform="translate({x:.0f} {y:.0f}) scale({scale})" stroke-width="{thin:.2f}">{drawing}</g>'
+        return placed(drawing, x, y, scale, line)
 
     middle = 485 if mark and len(names) == 1 else 430 if mark else 400
     left = 500 - gap * (len(names) - 1) / 2

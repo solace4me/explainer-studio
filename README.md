@@ -18,6 +18,10 @@ Double click `studio.bat`. The studio opens in your browser and shows seven step
 
 **New drawings.** In step 1, every scene gets suggestions made from the hand made icons in `studio/icons.py`, such as a QR sticker leading to a payment page with a warning sign. You can also build your own from two icons and a sign. For anything else, the picture AI can try, and its picture is traced into lines.
 
+**Diagrams with words.** The writing helper suggests diagrams by itself: steps with arrows, lists of things to do or avoid, or two sides such as before and after. A new video gets up to two of them without being asked. In step 1 you can use a suggestion, ask for **Another idea**, say in your own words what it should show, or change its words. Suggestions that turn a warning into advice are refused. To choose an icon yourself, start a line with its name, such as `[phone] Fake call`. A diagram needs the whole screen, so it cannot be shown beside the presenter.
+
+**Backgrounds.** Step 4 offers plain, glow, dots, grid and waves. To use your own picture, save it as `background.png` or `background.jpg` in the video's `assets` folder. It is made soft and dark so that words stay readable.
+
 **Presenter with a drawing.** A scene can show both: she sits below the drawing in tall videos and beside it in wide ones. This works for looks that also have a `_navy` picture in `private/person/faces/`.
 
 **Music and sound effects.** Step 4 offers three moods. The studio composes the music itself, to the exact length of the video, and lowers it while the voice speaks. No music file or sample is used.

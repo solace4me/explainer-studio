@@ -2,6 +2,8 @@
 
 Finished steps are kept, so running it again continues where it stopped.
 """
+import csv
+import re
 import subprocess
 import sys
 import time
@@ -42,6 +44,30 @@ def free_memory():
     return min(status.free, status.left) / 2 ** 30
 
 
+def biggest(most=3):
+    """The programs that use the most memory now, so it is clear what to close."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        rows = subprocess.run(["tasklist", "/fo", "csv", "/nh"], capture_output=True, text=True, errors="replace", timeout=20,
+                              stdin=subprocess.DEVNULL).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return used_by(rows, most)
+
+
+def used_by(rows, most=3):
+    total = {}
+    for row in csv.reader(rows.splitlines()):
+        if len(row) >= 5:
+            name = re.sub(r"\.exe$", "", row[0], flags=re.IGNORECASE)
+            total[name] = total.get(name, 0) + int(re.sub(r"\D", "", row[4]) or 0) / 2 ** 20
+    # Programs that belong to Windows or to this studio cannot be closed.
+    keep = {"memory compression", "system", "svchost", "explorer", "dwm", "registry", "python"}
+    found = sorted((x for x in total.items() if x[0].lower() not in keep and x[1] >= 0.3), key=lambda x: -x[1])[:most]
+    return ", ".join(f"{name} {size:.1f} GB" for name, size in found)
+
+
 def stage(environment, *command):
     """Each stage is its own process, so it gives back its graphics memory."""
     python = ROOT / environment / "Scripts" / "python.exe"
@@ -50,20 +76,24 @@ def stage(environment, *command):
     for attempt in (1, 2):
         free = free_memory()
         if free is not None and free < 4:
-            note(f"  Only {free:.1f} GB of memory is free. Closing other programs will make this faster and safer.")
+            users = biggest()
+            note(f"  Only {free:.1f} GB of memory is free." + (f" Using the most: {users}." if users else "") + " Closing those will make this faster and safer.")
         result = subprocess.run([str(python), *map(str, command)], cwd=ROOT, stderr=subprocess.PIPE,
                                 text=True, encoding="utf-8", errors="replace")
         if not result.returncode:
             return
         with LOG.open("a", encoding="utf-8") as log:  # the long version is only for the log
-            log.write(result.stderr[-8000:] + "\n")
-        full = any(sign in result.stderr.lower() for sign in NO_MEMORY)
+            log.write(result.stderr[-8000:] + f"\nExit code {result.returncode & 0xFFFFFFFF:#x}, {free or 0:.1f} GB was free before it.\n")
+        # Windows can also end a program without any error message. With little memory free, that is the usual reason.
+        silent = "Traceback" not in result.stderr and "Error" not in result.stderr
+        full = silent or any(sign in result.stderr.lower() for sign in NO_MEMORY)
         if full and attempt == 1:
-            note("  The laptop ran out of memory. Waiting 20 seconds, then trying once more.")
+            note(("  That step ended without a reason, most likely because of memory." if silent else "  The laptop ran out of memory.") + " Waiting 20 seconds, then trying once more.")
             time.sleep(20)
             continue
         if full:
-            raise RenderError("The laptop ran out of memory twice. Close other programs, such as browser tabs, editors and other AI tools, "
+            users = biggest()
+            raise RenderError("The laptop ran out of memory twice. " + (f"Using the most now: {users}. " if users else "") + "Close other programs, such as browser tabs, editors, the Claude app and other AI tools, "
                               "then click the same button again. Finished parts are kept.")
         last = (result.stderr.strip().splitlines() or ["no message"])[-1]
         raise RenderError(f"This step stopped: {Path(command[0]).name} {command[1]}. {last[:300]} Details are in reports\\her_video_log.txt.")

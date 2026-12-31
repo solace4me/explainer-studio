@@ -86,7 +86,7 @@ const TOKEN="__TOKEN__";
 const $=id=>document.getElementById(id);
 const STEPS=[["script","Script"],["voice","Voice"],["presenter","Presenter"],["video","Video"],["thumbnails","Thumbnails"],["description","Description"],["export","Export"]];
 const STATES={ready:"Ready",todo:"To do",old:"Needs updating",none:"Not used",problem:"Has a mistake"};
-let all=[],now=null,step="script",dirty=false,job={running:false,log:[]},shelf=null,wasRunning=false,seen=false,last=0,noteTimer=0;
+let all=[],now=null,step="script",dirty=false,job={running:false,log:[]},shelf=null,drafting=false,wasRunning=false,seen=false,last=0,noteTimer=0;
 
 function el(tag,props={},...kids){
   const e=document.createElement(tag);
@@ -118,7 +118,7 @@ const run=safely(async(name,extra={})=>{
 function side(){
   $("list").replaceChildren(...all.map(p=>el("button",{class:now&&now.name===p.name?"on":"",onclick:()=>leave()&&open(p.name)},p.name,el("small",{},p.title))));
 }
-function draw(){
+function draw(){drafting=false;
   side();
   const at=document.activeElement&&document.activeElement.id;
   if(!now){$("page").replaceChildren(shelf?libraryPage():start());return}
@@ -168,7 +168,7 @@ const VIEWS={
       now.error?el("div",{class:"card",style:"border-color:var(--red)"},now.error):null,
       helper("Write headlines and find drawings","scenes",now.scenes.some(s=>!s.headline)?"Some scenes have no headline yet. The writing helper can fill them in and choose drawings for scenes that have none. Your own choices stay as they are.":"The writing helper can suggest new drawings for each scene. Your own choices stay as they are."),
       el("div",{class:"two"},el("div",{},editor("script",26,"Script")),
-        el("div",{},now.scenes.map((s,i)=>el("div",{class:"card scene"},picture(s),el("div",{},el("span",{class:"tag"},`${i+1}. ${s.role}`),el("p",{},s.headline||"No headline"),chooser(s,i),together(s,i),wish(s,i)))))));
+        el("div",{},now.scenes.map((s,i)=>el("div",{class:"card scene"},picture(s),el("div",{},el("span",{class:"tag"},`${i+1}. ${s.role}`),el("p",{},s.headline||"No headline"),chooser(s,i),together(s,i),wish(s,i),maker(s,i)))))));
   },
   voice(){
     const v=now.voice,c=el("select",{id:"voice","aria-label":"Voice"},v.names.map(n=>el("option",{value:n},n)),v.recording?el("option",{value:"recording"},"My own recording"):null);
@@ -195,7 +195,7 @@ const VIEWS={
   },
   video(){
     return el("div",{},how("Put the video together","The drawings draw themselves, the captions follow the voice, and everything is joined into a tall video for Shorts and Reels and a wide one for YouTube. Scenes that have not changed are reused."),
-      sounds(),
+      behindCard(),sounds(),
       el("div",{class:"row"},go("Make the videos","video"),folder()),
       now.videos.length?el("div",{class:"videos"},now.videos.map(v=>el("figure",{},el("video",{controls:true,preload:"metadata",src:v.video}),el("figcaption",{},v.name)))):empty("No finished video yet."));
   },
@@ -216,6 +216,38 @@ const VIEWS={
       now.description?editor("description",30,"Description"):empty("No description yet."));
   }
 };
+function behindCard(){
+  const put=background=>safely(async()=>{await post("look",{project:now.name,background});await refresh()});
+  return el("div",{class:"card",id:"behind"},el("strong",{},"Background"),el("p",{class:"soft"},"This is shown behind the drawings. To use your own picture, save it as background.png or background.jpg in this video's assets folder, then refresh the page. It is made soft and dark, so the words stay easy to read."),
+    el("div",{class:"options",style:"grid-template-columns:repeat(auto-fill,minmax(150px,1fr))"},now.backgrounds.map(b=>el("button",{"aria-pressed":String(b===now.background),style:"padding:6px;text-align:left"+(b===now.background?";border-color:var(--cyan)":""),onclick:put(b)},
+      el("img",{src:"/background/"+encodeURIComponent(now.name)+"/"+encodeURIComponent(b),alt:"",loading:"lazy"}),b.charAt(0).toUpperCase()+b.slice(1),b===now.background?" ✓":""))));
+}
+const KINDS=[["steps","Steps with arrows","Fake email arrives\nYou open the fake page\nPassword is stolen"],["do","List of things to do","Update your phone\nUse a password manager"],["avoid","List of things to avoid","Never share your code\nDo not click strange links"],["compare","Two sides","Before: weak password\nAfter: strong password"]];
+const chartUrl=d=>"/diagram/"+d.kind+"/"+encodeURIComponent(d.text);
+function maker(s,i){
+  const use=d=>safely(async()=>{if(dirty){tell("Save the script first.");return}await post("diagram",{project:now.name,scene:i,kind:d.kind,text:d.text});await refresh()});
+  const ideas=s.charts.filter(d=>!s.diagram||d.text!==s.diagram.text),wish=el("input",{placeholder:"Such as: show the scam in three steps","aria-label":"What the diagram should show in scene "+(i+1),maxLength:300,oninput:()=>{drafting=true}});
+  const ask=()=>{drafting=false;run("diagram",{scene:i,idea:wish.value.trim()})};
+  wish.addEventListener("keydown",e=>{if(e.key==="Enter")ask()});
+  return el("details",{open:!!s.diagram||ideas.length>0,class:"maker"},el("summary",{},"Diagram with words"),
+    ideas.length?el("div",{},el("div",{class:"soft",style:"font-size:14px;margin-top:8px"},s.diagram?"Other ideas for this scene:":"Suggested for this scene:"),
+      el("div",{class:"options",style:"grid-template-columns:repeat(auto-fill,minmax(130px,1fr))"},ideas.map(d=>el("div",{},el("img",{src:chartUrl(d),alt:"Suggested diagram: "+d.text.replace(/\n/g,", "),loading:"lazy"}),el("button",{class:"small",onclick:use(d)},"Use"))))):null,
+    now.writer==="ready"?el("div",{class:"wish"},wish,el("button",{class:"small go",disabled:job.running,onclick:ask},s.charts.length?"Another idea":"Suggest one")):null,
+    writeIt(s,i,use,ideas[0]));
+}
+function writeIt(s,i,use,idea){
+  const old=s.diagram||idea||{kind:"steps",text:""},kind=el("select",{"aria-label":"Kind of diagram"},KINDS.map(([v,t])=>el("option",{value:v},t))),text=el("textarea",{rows:4,value:old.text,maxLength:400,"aria-label":"Words in the diagram for scene "+(i+1),style:"font-size:14px"}),
+    view=el("img",{alt:"Your diagram",hidden:true,style:"width:100%;max-width:300px;background:var(--bg);border-radius:8px;margin:8px 0"}),why=el("div",{class:"soft",style:"font-size:14px"});
+  kind.value=old.kind;let wait=0;
+  const look=async()=>{
+    text.placeholder=KINDS.find(k=>k[0]===kind.value)[2];if(!text.value.trim()){view.hidden=true;why.textContent="";return}
+    const url=chartUrl({kind:kind.value,text:text.value}),r=await fetch(url);
+    if(r.ok){view.src=url;view.hidden=false;why.textContent=""}else{view.hidden=true;why.textContent=(await r.json()).error}
+  };
+  kind.addEventListener("change",look);text.addEventListener("input",()=>{drafting=true;clearTimeout(wait);wait=setTimeout(look,350)});
+  return el("details",{ontoggle:e=>{if(e.target.open)look()}},el("summary",{},s.diagram?"Change its words":"Write it yourself"),el("p",{class:"soft",style:"font-size:14px"},"One short line for each box. To choose an icon yourself, start the line with its name, such as [phone] Fake call."),
+    kind,text,why,view,el("button",{class:"small",onclick:()=>use({kind:kind.value,text:text.value})()},s.diagram?"Save the diagram":"Use this diagram"));
+}
 function sounds(){
   const s=now.sound,say={none:"No music",calm:"Calm",hopeful:"Hopeful",curious:"Curious"};
   const put=change=>safely(async()=>{await post("sound",{project:now.name,...now.sound,...change});await refresh()})();
@@ -292,6 +324,7 @@ function helper(label,name,text){
 const say=spec=>{const[a,m]=spec.split("!");return a.split(">").map(nice).join(" to ")+(m?" with a "+m+" sign":"")};
 const drawn=spec=>"/drawing/"+encodeURIComponent(spec);
 function together(s,i){
+  if(s.diagram)return null;
   const can=now.together,moving=s.image.endsWith(".svg"),put=(value)=>safely(async()=>{if(dirty){tell("Save the script first.");return}await post("show",{project:now.name,scene:i,value,keep:true});await refresh()});
   if(s.presenter&&moving)return el("div",{class:"row"},el("span",{class:"soft"},"She and the drawing share the screen."),el("button",{class:"small",onclick:put("nothing:")},"Remove the drawing"),el("button",{class:"small",onclick:put("nobody:")},"Remove her"));
   if(!s.presenter&&moving&&can.length){
@@ -326,9 +359,9 @@ const folder=()=>el("button",{onclick:safely(()=>post("folder",{project:now.name
 function start(){
   const taken=new Set(all.map(p=>p.name));let n=1;while(taken.has("video-"+String(n).padStart(2,"0")))n++;
   const name=el("input",{id:"newname",value:"video-"+String(n).padStart(2,"0")}),text=el("textarea",{id:"newtext",rows:16,oninput:()=>{dirty=!!text.value.trim()},placeholder:"A short title\n\nThe opening that makes people stop.\n\nExplain what is happening.\n\nSay what to do instead.\n\nOne thing to do today."});
-  return el("div",{},el("h2",{},"New video"),el("p",{class:"soft",style:"max-width:70ch"},"Paste your text, with an empty line between parts. The first part becomes the opening, the last becomes the takeaway, and the one before it becomes the solution. You can change everything afterwards."),
+  return el("div",{},el("h2",{},"New video"),el("p",{class:"soft",style:"max-width:70ch"},"Paste your text, with an empty line between parts. The first part becomes the opening, the last becomes the takeaway, and the one before it becomes the solution. The studio then writes the headlines and chooses drawings and diagrams by itself. You can change everything afterwards."),
     el("p",{},el("label",{htmlFor:"newname"},"Name of the folder"),el("br"),name),el("p",{},el("label",{htmlFor:"newtext"},"Your script"),text),
-    el("button",{class:"main",onclick:safely(async()=>{await post("create",{name:name.value,text:text.value});dirty=false;all=await get("/api/projects");step="script";await open(name.value.trim())})},"Create the video"));
+    el("button",{class:"main",onclick:safely(async()=>{await post("create",{name:name.value,text:text.value});dirty=false;all=await get("/api/projects");step="script";await open(name.value.trim());if(now&&now.writer==="ready"&&!job.running)await run("scenes")})},"Create the video"));
 }
 $("library").onclick=safely(async()=>{if(!leave())return;shelf=await get("/api/library");now=null;dirty=false;draw();$("find").focus()});
 $("new").onclick=()=>{if(leave()){now=null;shelf=null;dirty=false;draw();$("newtext").focus()}};
@@ -351,7 +384,7 @@ async function poll(){
   if(job.running&&!wasRunning)fold(false);
   if(!job.running&&job.result==="done"&&(wasRunning||!seen||fresh))fold(true);
   seen=true;
-  if((wasRunning||fresh)&&!job.running){if(job.result!=="done")tell("That step stopped. The last lines at the bottom say why.");if(!dirty&&now&&now.name===job.project)refresh()}
+  if((wasRunning||fresh)&&!job.running){if(job.result!=="done")tell("That step stopped. The last lines at the bottom say why.");if(!dirty&&!drafting&&now&&now.name===job.project)refresh()}
   wasRunning=job.running;
 }
 setInterval(poll,1000);

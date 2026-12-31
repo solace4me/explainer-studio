@@ -146,6 +146,30 @@ def shape(tag, get):
     return [line]
 
 
+@dataclass
+class Label:
+    text: str
+    x: float
+    y: float
+    size: float
+    colour: str
+    middle: bool
+    after: int  # shown when this many lines have been drawn
+
+
+def labels(text):
+    """The words in a drawing. They are placed directly, so groups around them must not be moved."""
+    root, count, out = ET.fromstring(text), 0, []
+    for node in root.iter():
+        tag = node.tag.split("}")[-1]
+        if tag in ("path", "rect", "circle"):
+            count += len(shape(tag, node.get))
+        elif tag == "text" and (node.text or "").strip():
+            out.append(Label(re.sub(r"[{}\\]", "", node.text.strip()), float(node.get("x", 0)), float(node.get("y", 0)), float(node.get("font-size", 40)),
+                             node.get("fill", "#FFFFFF"), node.get("text-anchor") == "middle", count))
+    return out
+
+
 def read(text):
     """Return (width, height, strokes) with every point in the drawing's own units."""
     root = ET.fromstring(text)
@@ -282,6 +306,9 @@ def stamp(frame, fps):
 def animate(text, size, box, frames, fps, zoom, motion):
     """Write the whole scene as .ass events, one set for each video frame."""
     width, height, strokes = read(text)
+    said = labels(text)
+    if said:
+        motion = "none"  # words are easier to read when they stand still
     fit = min(box[2] / width, box[3] / height)
     left, top = box[0] + (box[2] - width * fit) / 2, box[1] + (box[3] - height * fit) / 2
     plan = times(strokes, frames / fps)
@@ -330,6 +357,13 @@ def animate(text, size, box, frames, fps, zoom, motion):
                 paint = f"&H{colour[5:7]}{colour[3:5]}{colour[1:3]}&".upper()
                 rows.append(f"Dialogue: {n},{stamp(frame, fps)},{stamp(frame + 1, fps)},D,,0,0,0,,"
                             f"{{\\an7\\pos(0,0)\\p{FINE.bit_length()}\\1c{paint}}}{corners}{drawing(shapes)}")
+    for w in said:
+        start = plan[min(w.after, len(plan)) - 1][1] if w.after else START
+        paint = f"&H{w.colour[5:7]}{w.colour[3:5]}{w.colour[1:3]}&".upper()
+        x, y = left + w.x * fit, top + w.y * fit
+        # This file counts a font from its highest to its lowest point, which is 1.117 times the usual size for Arial.
+        rows.append(f"Dialogue: 90,{stamp(round(start * fps), fps)},{stamp(frames, fps)},D,,0,0,0,,{{\\an{5 if w.middle else 4}\\pos({x:.1f},{y:.1f})"
+                    f"\\b1\\fs{w.size * fit * 1.117:.1f}\\1c{paint}\\fad(220,0)}}{w.text}")
     return "\n".join(rows) + "\n"
 
 

@@ -1,0 +1,40 @@
+{
+ "diagrams": {
+  "7ae992a4772c": [
+   {
+    "kind": "steps",
+    "text": "Scammers send fake text\nLinks to steal card info"
+   }
+  ],
+  "a08fcc2b50e9": [
+   {
+    "kind": "steps",
+    "text": "Don't click the link\nOpen official app\nCheck your orders\nDelete the message"
+   }
+  ]
+ },
+ "2a9eb05d8530": [
+  "text_message>voice",
+  "text_message",
+  "text_message>phone_alert",
+  "phone>hook"
+ ],
+ "7ae992a4772c": [
+  "criminal>link!warning",
+  "link>card!warning",
+  "criminal!warning",
+  "text_message>payment_page!warning"
+ ],
+ "a08fcc2b50e9": [
+  "text_message>trash!cross",
+  "shopping>app!check",
+  "app>magnifier!check",
+  "shopping!check"
+ ],
+ "1246e648e35e": [
+  "people!check",
+  "text_message>trash!cross",
+  "phone>lock!check",
+  "person>shield!check"
+ ]
+}

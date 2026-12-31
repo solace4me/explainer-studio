@@ -152,6 +152,8 @@ def make(project, names=("16x9", "9x16")):
             raise RenderError(f"The drawing {version['image']} was not found in the assets folder.")
         still = image if image and image.suffix.lower() != ".svg" else None
         drawing = image.read_text(encoding="utf-8") if image and not still else ""
+        if "<text" in drawing:  # the words of a diagram are too small to read on a thumbnail
+            drawing, version = "", {**version, "image": ""}
         face = presenter_clips.portrait(version["presenter"]) if version["presenter"] else None
         for name in names:
             width, height = SIZES[name]

@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from . import describe, exporter, icons, library, music, presenter_clips, render, rights, script, voices, writer
+from . import backgrounds, describe, diagrams, exporter, icons, library, music, presenter_clips, render, rights, script, voices, writer
 from .media import AUDIO, RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -95,6 +95,22 @@ def built(project, spec):
     return f"svg/{target.name}"
 
 
+def sketch(project, image):
+    """What was typed for a scene's diagram, so it can be changed. None for other drawings."""
+    path = project / "assets" / image
+    if not image.startswith("svg/diagram_") or not path.exists():
+        return None
+    kind, text = diagrams.typed(path.read_text(encoding="utf-8"))
+    return dict(kind=kind, text=text) if kind else None
+
+
+def add_diagram(project, number, kind, text):
+    """Make a diagram from typed lines and show it in one scene."""
+    image = diagrams.save(project, kind, [r for r in text.splitlines() if r.strip()])
+    path = project / "script.md"
+    path.write_text(script.change(path.read_text(encoding="utf-8-sig"), number, dict(image=image, presenter="")), encoding="utf-8")
+
+
 def saved(ideas, scene):
     found = ideas.get(writer.words_key(scene))
     return found if isinstance(found, list) else []
@@ -129,7 +145,8 @@ def details(name):
     text = (project / "script.md").read_text(encoding="utf-8-sig")
     state = voices.load_state(project)
     exports, own = project / "exports", recording(project)
-    info = dict(name=name, script=text, error="", title="", scenes=[], lines=[], faces=faces(), together=together(), sound=music.settings(project), moods=list(music.MOODS),
+    info = dict(name=name, script=text, error="", title="", scenes=[], lines=[], faces=faces(), together=together(), background=backgrounds.chosen(project), backgrounds=[*backgrounds.NAMES, *([backgrounds.OWN] if backgrounds.own_picture(project) else [])],
+                sound=music.settings(project), moods=list(music.MOODS),
                 drawings=[dict(name=k, picture=link(v.parents[2], v)) for k, v in drawings(project).items()],
                 voice=dict(use=state["use"], name=state["voice"], names=voices.names(), recording=link(project, own) if own else ""),
                 clips=[], videos=[], thumbnails=[], status={}, writer=writer.state(), icons=list(icons.ICONS), marks=list(icons.MARKS), exported=None, folder=str(exporter.target(name)))
@@ -145,7 +162,7 @@ def details(name):
     info["title"] = title
     info["rights"], info["after"] = rights.items(project, scenes), library.load(project)
     ideas = writer.ideas(project)
-    info["scenes"] = [dict(role=s.role, headline=s.headline, image=s.image, presenter=s.presenter, motion=s.motion, lines=s.lines,
+    info["scenes"] = [dict(role=s.role, headline=s.headline, image=s.image, presenter=s.presenter, motion=s.motion, lines=s.lines, diagram=sketch(project, s.image), charts=ideas.get("diagrams", {}).get(writer.words_key(s)) or [d for d in [writer.plain_diagram(s)] if d],
                            ideas=writer.best_drawings(" ".join(s.lines), saved(ideas, s), s.role),
                            options=options(project, s)) for s in scenes]
     info["seconds"] = round(sum(len(x.split()) for s in scenes for x in s.lines) / 150 * 60)
@@ -192,7 +209,7 @@ def details(name):
         script="ready", voice="ready" if voiced else "todo",
         presenter=her,
         video=compare(len(info["videos"]) == 2, min((v.stat().st_mtime for v in videos if v.exists()), default=0), words, drawn,
-                      changed(*final_clips), changed(project / "sound.json")),
+                      changed(*final_clips), changed(project / "sound.json", project / "look.json", *([backgrounds.own_picture(project)] if info["background"] == backgrounds.OWN else []))),
         thumbnails=compare(pictures, min((p.stat().st_mtime for p in pictures), default=0), changed(project / "thumbnail.txt", project / "script.md"), drawn, changed(*photos)),
         description=compare(info["description"], changed(project / "description.txt"), changed(project / "script.md")),
         export=compare(info["exported"], changed(record), changed(*videos, *pictures, project / "description.txt")))
@@ -216,6 +233,18 @@ def listing():
             first = re.search(r"^# (.+)$", path.read_text(encoding="utf-8-sig"), re.MULTILINE)
             out.append(dict(name=path.parent.name, title=first.group(1).strip() if first else path.parent.name))
     return out
+
+
+def behind(project, name):
+    """A small picture of one background, to choose from."""
+    if name not in [*backgrounds.NAMES, backgrounds.OWN]:
+        raise RenderError("That background was not found.")
+    folder, navy = ROOT / "reports", json.loads((ROOT / "brand" / "brand.json").read_text(encoding="utf-8"))["colours"]["background"]
+    folder.mkdir(exist_ok=True)
+    plain = folder / "back_plain.png"
+    if name == "plain" and not plain.exists():
+        render.ffmpeg("-f", "lavfi", "-i", f"color=0x{navy[1:]}:s=960x540:r=1", "-frames:v", "1", "-update", "1", plain)
+    return backgrounds.picture(name, (960, 540), navy, folder, backgrounds.own_picture(project)) or plain
 
 
 def shelf():
@@ -377,6 +406,13 @@ def commands(project, step, body):
         if not isinstance(body.get("scene"), int) or not 0 <= body["scene"] < len(info["scenes"]) or not 3 <= len(idea) <= 300:
             raise RenderError("Describe the drawing in a few words first.")
         return [("Drawing it three ways", [python, "tools/doodle.py", project, body["scene"], idea])]
+    if step == "diagram":
+        wish = " ".join(str(body.get("idea", "")).split())
+        if not isinstance(body.get("scene"), int) or not 0 <= body["scene"] < len(info["scenes"]) or len(wish) > 300:
+            raise RenderError("Describe the diagram in a few words, up to 300 letters.")
+        if not smart:
+            raise RenderError("Set up the writing helper first. You can still write the lines yourself.")
+        return [("Thinking of a diagram", [*write, "diagram", project, body["scene"], wish])]
     if step == "export":
         number = body.get("thumbnail", 1)
         ending = "_cloned" if current["use"] == "clone" else ""
@@ -450,6 +486,12 @@ def make_handler(jobs, token):
                     return self.reply(200, dict(size=writer.size()))
                 if path.startswith("/api/project/"):
                     return self.reply(200, details(path.rsplit("/", 1)[1]))
+                if path.startswith("/diagram/"):
+                    _, _, kind, text = path.split("/", 3)
+                    return self.reply(200, diagrams.build(kind, text.splitlines()).encode(), "image/svg+xml")
+                if path.startswith("/background/"):
+                    _, _, name, wanted = path.split("/", 3)
+                    return self.send_file(behind(project_folder(name), wanted))
                 if path.startswith("/drawing/"):
                     return self.reply(200, icons.build(path[9:]).encode(), "image/svg+xml")
                 if path.startswith("/music/") and path[7:] in music.MOODS:
@@ -527,6 +569,10 @@ def make_handler(jobs, token):
                     if kind == "script":
                         script.parse(text)
                     (project / names[kind]).write_text(text, encoding="utf-8")
+                elif action == "look":
+                    backgrounds.save(project, str(body.get("background", "")))
+                elif action == "diagram":
+                    add_diagram(project, int(body["scene"]), str(body.get("kind", "")), str(body.get("text", "")))
                 elif action == "after":
                     library.save(project, body)
                 elif action == "rights":

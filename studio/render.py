@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import captions, doodles, music, presenter_clips, script, timing, voices
+from . import backgrounds, captions, doodles, music, presenter_clips, script, timing, voices
 from .media import AUDIO, RenderError, duration, ffmpeg, fingerprint, join, listen, need_ffmpeg
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -32,6 +32,8 @@ def load(project):
     for n, s in enumerate(scenes, 1):
         if s.presenter and s.image and not s.image.lower().endswith(".svg"):
             raise RenderError(f"Scene {n}: the presenter can only share the screen with a moving drawing (.svg), not {s.image}.")
+        if s.presenter and s.image and "<text" in (project / "assets" / s.image).read_text(encoding="utf-8"):
+            raise RenderError(f"Scene {n}: a diagram needs the whole screen, because its words would be too small beside the presenter.")
     return title, scenes
 
 
@@ -49,11 +51,11 @@ def time_words(project, scenes, voice, total):
     return words, f"timing estimated from {len(pauses)} pauses"
 
 
-def scene_clip(project, build, scene, frames, brand, layout):
+def scene_clip(project, build, scene, frames, brand, layout, back=None):
     """Render one silent scene. Unchanged scenes are reused from the build folder."""
     image = project / "assets" / scene.image if scene.image else None
     key = json.dumps([fingerprint(image) if image else "", scene.motion, frames, brand["fps"], brand["zoom"],
-                      brand["colours"]["background"], layout["size"], layout["image_box"]])
+                      brand["colours"]["background"], layout["size"], layout["image_box"]] + ([back.name] if back else []))
     clip = build / f"scene_{hashlib.sha256(key.encode()).hexdigest()[:16]}.mp4"
     if clip.exists():
         return clip, True
@@ -61,12 +63,15 @@ def scene_clip(project, build, scene, frames, brand, layout):
     x, y, bw, bh = (2 * v for v in layout["image_box"])  # drawn at double size for smooth zoom
     still = clip.with_suffix(".png")
     base = ["-f", "lavfi", "-i", f"color=0x{brand['colours']['background'][1:]}:s={2 * width}x{2 * height}"]
+    under = "[0:v]null[b];"
+    if back:
+        base, under = ["-i", back], f"[0:v]scale={2 * width}:{2 * height}:flags=bicubic,format=rgb24[b];"
     if image:
         ffmpeg(*base, "-i", image, "-filter_complex",
-               f"[1:v]format=rgba,scale={bw}:{bh}:force_original_aspect_ratio=decrease:flags=lanczos[i];"
-               f"[0:v][i]overlay={x}+({bw}-w)/2:{y}+({bh}-h)/2:format=auto,format=rgb24", "-frames:v", "1", still)
+               f"[1:v]format=rgba,scale={bw}:{bh}:force_original_aspect_ratio=decrease:flags=lanczos[i];{under}"
+               f"[b][i]overlay={x}+({bw}-w)/2:{y}+({bh}-h)/2:format=auto,format=rgb24", "-frames:v", "1", still)
     else:
-        ffmpeg(*base, "-frames:v", "1", still)
+        ffmpeg(*base, "-vf", f"scale={2 * width}:{2 * height}:flags=bicubic", "-frames:v", "1", still)
     step = f"{brand['zoom']}*on/{max(frames - 1, 1)}"
     zoom = {"in": f"1+{step}", "out": f"1+{brand['zoom']}-{step}", "none": "1"}[scene.motion]
     part = clip.with_name("part_" + clip.name)
@@ -86,7 +91,7 @@ def shade(build, *source):
     return [sum(data[i * third:(i + 1) * third]) / third for i in range(3)]
 
 
-def doodle_scene(project, build, scene, frames, brand, layout, her=None):
+def doodle_scene(project, build, scene, frames, brand, layout, her=None, back=None):
     """A scene whose image is an .svg: the lines draw themselves, then move a little.
 
     With her clip, she is placed on the background first and the drawing appears beside her.
@@ -97,7 +102,7 @@ def doodle_scene(project, build, scene, frames, brand, layout, her=None):
     except (doodles.DoodleError, ValueError, IndexError, SyntaxError) as error:
         raise RenderError(f"{scene.image} cannot be animated: {error}. Use its .png instead.")
     background = brand["colours"]["background"][1:]
-    name = "scene_" + hashlib.sha256((rows + background + (json.dumps([fingerprint(her), layout["presenter"]]) if her else "")).encode()).hexdigest()[:16]
+    name = "scene_" + hashlib.sha256((rows + background + (json.dumps([fingerprint(her), layout["presenter"]]) if her else "") + (back.name if back else "")).encode()).hexdigest()[:16]
     clip = build / f"{name}.mp4"
     if clip.exists():
         return clip, True
@@ -118,22 +123,30 @@ def doodle_scene(project, build, scene, frames, brand, layout, her=None):
                 f"[b][p]overlay={left}:{top}:shortest=0,format=rgb24,ass={name}.ass,format=yuv420p[v]", "-map", "[v]"]
     else:
         look = ["-vf", f"format=rgb24,ass={name}.ass,format=yuv420p"]
-    ffmpeg(*empty, *look, "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast",
+    under = ["-loop", "1", "-framerate", brand["fps"], "-i", back] if back else empty
+    ffmpeg(*under, *look, "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast",
            "-crf", "16", part, cwd=build)
     part.replace(clip)
     (build / f"{name}.ass").unlink()  # several MB, and only needed while drawing
     return clip, False
 
 
-def presenter_scene(build, clip, frames, brand, layout):
+def presenter_scene(build, clip, frames, brand, layout, back=None):
     """Fit the presenter's clip to one scene: full screen when tall, centred when wide."""
-    key = json.dumps([fingerprint(clip), frames, brand["fps"], brand["colours"]["background"], layout["size"]])
+    key = json.dumps([fingerprint(clip), frames, brand["fps"], brand["colours"]["background"], layout["size"]] + ([back.name] if back else []))
     made = build / f"scene_{hashlib.sha256(key.encode()).hexdigest()[:16]}.mp4"
     if made.exists():
         return made, True
     width, height = layout["size"]
     fit = "increase" if height > width else "decrease"
     part = made.with_name("part_" + made.name)
+    if back and width > height:  # she stands in the middle, with the background on both sides
+        ffmpeg("-loop", "1", "-framerate", brand["fps"], "-i", back, "-i", clip, "-an", "-filter_complex",
+               f"[1:v]fps={brand['fps']},scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2:flags=lanczos,setsar=1,"
+               "tpad=stop=-1:stop_mode=clone[p];[0:v][p]overlay=(W-w)/2:(H-h)/2,format=yuv420p[v]", "-map", "[v]",
+               "-frames:v", frames, "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", part)
+        part.replace(made)
+        return made, False
     ffmpeg("-i", clip, "-an", "-vf",
            f"fps={brand['fps']},scale={width}:{height}:force_original_aspect_ratio={fit}:force_divisible_by=2:flags=lanczos,"
            f"crop='min(iw,{width})':'min(ih,{height})',"
@@ -202,16 +215,18 @@ def render(project, names):
     for name in names:
         layout = brand["formats"][name]
         reused, clips = 0, []
+        back = backgrounds.picture(backgrounds.chosen(project), layout["size"], brand["colours"]["background"], build, backgrounds.own_picture(project))
         for i, scene in enumerate(scenes):
             frames = cuts[i + 1] - cuts[i]
             if scene.presenter and scene.image:
-                clip, cached = doodle_scene(project, build, scene, frames, brand, {**layout, **TOGETHER[name]}, shown[i])
+                clip, cached = doodle_scene(project, build, scene, frames, brand, {**layout, **TOGETHER[name]}, shown[i],
+                                            backgrounds.around_her(back, TOGETHER[name]["presenter"], brand["colours"]["background"]) if back else None)
             elif scene.presenter:
-                clip, cached = presenter_scene(build, shown[i], frames, brand, layout)
+                clip, cached = presenter_scene(build, shown[i], frames, brand, layout, back)
             elif scene.image.lower().endswith(".svg"):
-                clip, cached = doodle_scene(project, build, scene, frames, brand, layout)
+                clip, cached = doodle_scene(project, build, scene, frames, brand, layout, back=back)
             else:
-                clip, cached = scene_clip(project, build, scene, frames, brand, layout)
+                clip, cached = scene_clip(project, build, scene, frames, brand, layout, back)
             clips.append(clip)
             reused += cached
         groups = captions.group(words, layout["caption"]["words"], layout["caption"]["chars"])

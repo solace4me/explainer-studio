@@ -165,6 +165,46 @@ def read_frames(path):
         reader.release()
 
 
+def half_weights(source, target):
+    """Save the lip model once in half precision, piece by piece, so later runs need very little memory.
+
+    The model is used in half precision anyway, so the lips stay exactly the same. The file is in the
+    simple safetensors format: a small list of names and places, then the numbers.
+    """
+    import torch
+    if target.exists():
+        return target
+    print("  Preparing a lighter copy of the lip model. This happens only once...", flush=True)
+    weights = torch.load(source, map_location="cpu", weights_only=True, mmap=True)
+    names, listed, at = {torch.float16: "F16", torch.int64: "I64", torch.int32: "I32"}, {}, 0
+    for key, value in weights.items():
+        kind = torch.float16 if value.is_floating_point() else value.dtype
+        size = value.numel() * torch.empty(0, dtype=kind).element_size()
+        listed[key] = dict(dtype=names[kind], shape=list(value.shape), data_offsets=[at, at + size])
+        at += size
+    if shutil.disk_usage(target.parent).free < at + 2 * 2 ** 30:
+        raise RenderError(f"The lip model needs {at / 2 ** 30:.1f} GB of free disk space once. Free some space, then try again.")
+    head = json.dumps(listed).encode()
+    head += b" " * (-len(head) % 8)
+    part = target.with_suffix(".part")
+    with part.open("wb") as out:
+        out.write(len(head).to_bytes(8, "little") + head)
+        for value in weights.values():
+            value = value.half() if value.is_floating_point() else value
+            out.write(value.contiguous().numpy().tobytes())
+    del weights, value
+    gc.collect()
+    part.replace(target)
+    return target
+
+
+def load_half(path, device):
+    """The model's numbers, moved one at a time straight to the graphics card."""
+    from safetensors import safe_open
+    with safe_open(str(path), framework="pt", device=device) as file:
+        return {key: file.get_tensor(key) for key in file.keys()}
+
+
 def generate(crops, audio, n, delay, seed):
     """MuseTalk 1.5 on the GPU, one frame at a time, one model at a time (4 GB)."""
     import cv2
@@ -206,7 +246,8 @@ def generate(crops, audio, n, delay, seed):
         vae.cpu()
         torch.cuda.empty_cache()
 
-        weights = torch.load(MODEL_DIR / "weights/musetalkV15/unet.pth", map_location="cpu", weights_only=True, mmap=True)
+        light = half_weights(MODEL_DIR / "weights/musetalkV15/unet.pth", MODEL_DIR / "weights/musetalkV15/unet_half.safetensors")
+        weights = load_half(light, "cuda")
         with torch.device("meta"):
             unet = UNet2DConditionModel.from_config(json.loads((MODEL_DIR / "weights/musetalkV15/musetalk.json").read_text()))
         unet.load_state_dict(weights, assign=True)
