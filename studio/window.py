@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from . import describe, exporter, icons, music, presenter_clips, render, script, voices, writer
+from . import describe, exporter, icons, library, music, presenter_clips, render, rights, script, voices, writer
 from .media import AUDIO, RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,7 +113,7 @@ def options(project, scene):
 def lines(project, scenes, state):
     try:
         voice = voices.profile(state["voice"]) if state["voice"] else None
-    except RenderError:
+    except (RenderError, OSError):  # a voice whose files are gone
         voice = None
     out = []
     for n, (s, _, text) in enumerate(voices.script_lines(scenes), 1):
@@ -143,6 +143,7 @@ def details(name):
         info["status"] = dict(script="problem")
         return info
     info["title"] = title
+    info["rights"], info["after"] = rights.items(project, scenes), library.load(project)
     ideas = writer.ideas(project)
     info["scenes"] = [dict(role=s.role, headline=s.headline, image=s.image, presenter=s.presenter, motion=s.motion, lines=s.lines,
                            ideas=writer.best_drawings(" ".join(s.lines), saved(ideas, s), s.role),
@@ -214,6 +215,17 @@ def listing():
         if NAME.fullmatch(path.parent.name):
             first = re.search(r"^# (.+)$", path.read_text(encoding="utf-8-sig"), re.MULTILINE)
             out.append(dict(name=path.parent.name, title=first.group(1).strip() if first else path.parent.name))
+    return out
+
+
+def shelf():
+    """Every video for the library, with its first wide thumbnail."""
+    out = []
+    for item in listing():
+        project = PROJECTS / item["name"]
+        found = library.entry(project)
+        picture = next(iter(sorted((project / "exports").glob("*_thumbnail_1_16x9.jpg"))), None)
+        out.append({**found, "picture": link(project, picture) if picture else "", "made": changed(*(project / "exports").glob("*.mp4"))})
     return out
 
 
@@ -368,7 +380,14 @@ def commands(project, step, body):
     if step == "export":
         number = body.get("thumbnail", 1)
         ending = "_cloned" if current["use"] == "clone" else ""
-        return [("Collecting the finished files", lambda: f"Saved in {exporter.export(project, ending, int(number))}")]
+
+        def collect():
+            title, scenes = render.load(project)
+            left = rights.open_items(rights.write(project, title, scenes))
+            if left:
+                print("  Not cleared for commercial use yet: " + ", ".join(f["name"] for f in left))
+            return f"Saved in {exporter.export(project, ending, int(number))}"
+        return [("Collecting the finished files", collect)]
     if step in ("redo", "back", "next"):
         if not isinstance(number, int) or not 1 <= number <= len(info["lines"]):
             raise RenderError("Choose a line first.")
@@ -420,6 +439,8 @@ def make_handler(jobs, token):
                     return self.reply(200, page.encode(), "text/html; charset=utf-8")
                 if path == "/api/projects":
                     return self.reply(200, listing())
+                if path == "/api/library":
+                    return self.reply(200, shelf())
                 if path == "/api/job":
                     now = dict(jobs.state)
                     if now["running"]:
@@ -506,6 +527,13 @@ def make_handler(jobs, token):
                     if kind == "script":
                         script.parse(text)
                     (project / names[kind]).write_text(text, encoding="utf-8")
+                elif action == "after":
+                    library.save(project, body)
+                elif action == "rights":
+                    allowed = {f["key"] for f in details(project.name).get("rights", [])}
+                    if body.get("key") not in allowed:
+                        raise RenderError("That item is not in this video.")
+                    rights.decide(body["key"], str(body.get("state", "")), body.get("note", ""))
                 elif action == "sound":
                     music.save(project, body)
                 elif action == "show":

@@ -18,7 +18,15 @@ Double click `studio.bat`. The studio opens in your browser and shows seven step
 
 **New drawings.** In step 1, every scene gets suggestions made from the hand made icons in `studio/icons.py`, such as a QR sticker leading to a payment page with a warning sign. You can also build your own from two icons and a sign. For anything else, the picture AI can try, and its picture is traced into lines.
 
-**Export.** Collects the finished files in `Videos\Explainer Studio` with clear names.
+**Presenter with a drawing.** A scene can show both: she sits below the drawing in tall videos and beside it in wide ones. This works for looks that also have a `_navy` picture in `private/person/faces/`.
+
+**Music and sound effects.** Step 4 offers three moods. The studio composes the music itself, to the exact length of the video, and lowers it while the voice speaks. No music file or sample is used.
+
+**Export.** Collects the finished files in `Videos\Explainer Studio` with clear names. Files from an earlier export that no longer belong are moved to `Older files`.
+
+**Rights record.** Step 7 lists every voice, face, drawing, model, font and sound in the video, its licence, and whether it is cleared for commercial use. Anything the studio cannot be sure about stays "Check first" until you decide and write why. Your decisions are kept in `brand/rights.json`, and the record is exported with the video. It is a record, not legal advice.
+
+**Search past videos.** Searches every script, opening, description and note. After posting, save the date, views, average watched and your notes in step 7, then sort by what worked.
 
 The page is served only to your own computer. The other `.bat` files still work on their own.
 
@@ -84,9 +92,9 @@ The head movement comes from Ampixa talkinghead and the lips from [MuseTalk 1.5]
 
 ## Current limits
 
-- Caption timing is estimated from the pauses in the recording, so single words can be slightly early or late.
+- Captions follow the exact time of each word when the studio creates the voice. With your own recording, the times are estimated from its pauses.
 - The presenter suits a front facing portrait and small head movements. Her lips stay slightly open in pauses.
-- Rights records, music, the presenter over a drawing, and word level caption timing are planned in the PRD.
+- Her presenter clips need about 4 GB of free memory. Close other programs first.
 - Voice recordings, videos, models and keys are kept out of git by `.gitignore`.
 
 ## Run the tests

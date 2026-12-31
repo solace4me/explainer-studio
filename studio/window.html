@@ -73,7 +73,7 @@ summary{cursor:pointer;margin-top:10px;font-size:14px;color:var(--cyan)}
 </head>
 <body>
 <div class="app">
-<aside><h1>Explainer Studio</h1><nav id="list" aria-label="Your videos"></nav><button class="new" id="new">New video</button></aside>
+<aside><h1>Explainer Studio</h1><button class="new" id="library" style="margin:0 0 14px">Search past videos</button><nav id="list" aria-label="Your videos"></nav><button class="new" id="new">New video</button></aside>
 <main>
 <div id="page"></div>
 <section id="job" hidden aria-live="polite"><div class="row"><strong id="jobname"></strong><span><button class="small" id="more">Hide details</button> <button class="small" id="stop">Stop</button></span></div><pre id="log"></pre></section>
@@ -86,7 +86,7 @@ const TOKEN="__TOKEN__";
 const $=id=>document.getElementById(id);
 const STEPS=[["script","Script"],["voice","Voice"],["presenter","Presenter"],["video","Video"],["thumbnails","Thumbnails"],["description","Description"],["export","Export"]];
 const STATES={ready:"Ready",todo:"To do",old:"Needs updating",none:"Not used",problem:"Has a mistake"};
-let all=[],now=null,step="script",dirty=false,job={running:false,log:[]},wasRunning=false,seen=false,last=0,noteTimer=0;
+let all=[],now=null,step="script",dirty=false,job={running:false,log:[]},shelf=null,wasRunning=false,seen=false,last=0,noteTimer=0;
 
 function el(tag,props={},...kids){
   const e=document.createElement(tag);
@@ -121,7 +121,7 @@ function side(){
 function draw(){
   side();
   const at=document.activeElement&&document.activeElement.id;
-  if(!now){$("page").replaceChildren(start());return}
+  if(!now){$("page").replaceChildren(shelf?libraryPage():start());return}
   const parts=[
     el("div",{class:"top"},el("div",{},el("h2",{},now.title||now.name),el("div",{class:"soft"},now.name+(now.seconds?` · about ${now.seconds} seconds when spoken`:""))),
       el("button",{class:"main go",disabled:job.running||!!now.error,onclick:()=>run("everything")},"Make everything")),
@@ -231,17 +231,56 @@ VIEWS.export=function(){
   const pairs=[...new Set(now.thumbnails.map(t=>Number(t.name.match(/_thumbnail_(\d+)_/)[1])))],late=["voice","presenter","video"].filter(s=>["old","todo"].includes(now.status[s]));
   const picks=pairs.map((n,i)=>{const t=now.thumbnails.find(t=>t.name.includes(`_thumbnail_${n}_16x9`));return el("label",{class:"pick"},el("img",{class:"thumb",src:t?t.picture:"",alt:"Thumbnail "+n}),el("input",{type:"radio",name:"thumb",value:n,checked:i===0})," Thumbnail "+n)});
   const save=(label,url,name)=>el("a",{href:url,download:name,style:"color:var(--cyan)"},label);
-  return el("div",{},how("Export the finished files","This collects everything you need to upload into one folder with clear names: both videos, both caption files, the thumbnail you choose, and the titles and description."),
+  return el("div",{},how("Export the finished files","This collects everything you need to upload into one folder with clear names: both videos, both caption files, the thumbnail you choose, the titles and description, and the rights record."),
     now.videos.length?[
       late.length?el("div",{class:"card",style:"border-color:var(--gold)"},"Something changed after the last video was made. Update step "+late.map(s=>STEPS.findIndex(x=>x[0]===s)+1).join(" and ")+" first, or you will export the older version."):null,
+      rightsCard(),
       picks.length?[el("p",{},"Choose the thumbnail:"),el("div",{class:"thumbs"},picks)]:empty("There is no thumbnail yet. You can still export, or make one in step 5."),
       el("div",{class:"row"},go("Export","export",()=>({thumbnail:Number((document.querySelector("input[name=thumb]:checked")||{value:1}).value)})),
         now.exported?el("button",{onclick:safely(()=>post("folder",{project:now.name,which:"export"}))},"Open the exported folder"):null),
       el("p",{class:"soft"},"They are saved in "+(now.exported?now.exported.folder:now.folder)),
       now.exported?el("div",{class:"card"},el("strong",{},"In the folder"),now.exported.files.map(f=>el("div",{},f))):null,
       el("p",{},"Or download one file: ",now.videos.flatMap((v,i)=>[i?" · ":"",save(v.name.includes("9x16")?"Tall video":"Wide video",v.video,v.name)]))
+      ,afterCard()
     ]:empty("Make the video in step 4 first."));
 };
+const CLEAR={cleared:["Cleared","ready"],check:["Check first","old"],no:["Not cleared","problem"]};
+function rightsCard(){
+  const list=now.rights||[],left=list.filter(r=>r.state!=="cleared");
+  return el("div",{class:"card",id:"rights",style:left.length?"border-color:var(--gold)":""},el("strong",{},left.length?`Rights: ${left.length} of ${list.length} still to check before commercial use`:`Rights: all ${list.length} items are cleared`),
+    el("p",{class:"soft"},"Commercial use means earning from the video, such as ads or sponsors. This list is a record of what each licence says, not legal advice. It is saved with your export."),
+    left.map(rightsRow),
+    el("details",{},el("summary",{},left.length?"Show the cleared items":"Show all items"),list.filter(r=>r.state==="cleared").map(rightsRow)));
+}
+function rightsRow(r){
+  const note=el("input",{value:r.reason||"",placeholder:"Your reason, such as: permission by email on 3 January",maxLength:400,"aria-label":"Reason for "+r.name,style:"flex:1;min-width:220px"});
+  const put=state=>safely(async()=>{await post("rights",{project:now.name,key:r.key,state,note:note.value});await refresh()});
+  return el("div",{style:"border-top:1px solid var(--line);padding:10px 0"},el("div",{},el("b",{},r.kind+": "),r.link?r.name:nice(r.name)," ",el("span",{class:"state "+CLEAR[r.state][1]},CLEAR[r.state][0]+(r.decided?" by you, "+r.date:""))),
+    el("div",{class:"soft",style:"font-size:14px"},r.licence+(r.note?". "+r.note:"")," ",r.link?el("a",{href:r.link,target:"_blank",rel:"noopener noreferrer",style:"color:var(--cyan)"},"Read the source"):null),
+    r.state!=="cleared"||r.decided?el("div",{class:"row",style:"margin:8px 0 0"},note,el("button",{class:"small",onclick:put("cleared")},"Mark as cleared"),r.state!=="no"?el("button",{class:"small",onclick:put("no")},"Not cleared"):null,r.decided?el("button",{class:"small",onclick:put("")},"Undo my decision"):null):null);
+}
+function afterCard(){
+  const a=now.after||{},box=(id,label,props)=>{const i=el("input",{id,value:a[id]??"",oninput:()=>{dirty=true},...props});return[el("label",{},label,el("br"),i),i]};
+  const[d,date]=box("posted","Date posted",{type:"date"}),[v,views]=box("views","Views",{inputMode:"numeric",placeholder:"1250"}),[w,watched]=box("watched","Average watched, in %",{inputMode:"decimal",placeholder:"54"});
+  const links=el("input",{value:a.links||"",placeholder:"Link to the video",oninput:()=>{dirty=true},"aria-label":"Link",style:"width:100%"}),notes=el("textarea",{rows:4,value:a.notes||"",placeholder:"What worked? What would you change next time?",oninput:()=>{dirty=true},"aria-label":"Notes"});
+  return el("div",{class:"card",id:"after"},el("strong",{},"After you post it"),el("p",{class:"soft"},"Fill this in later, so you can see which openings work best. Everything here can be searched."),
+    el("div",{class:"row"},d,v,w),links,el("p",{},notes),
+    el("button",{onclick:safely(async()=>{await post("after",{project:now.name,posted:date.value,views:views.value,watched:watched.value,links:links.value,notes:notes.value});dirty=false;tell("Saved",true);await refresh()})},"Save notes"));
+}
+function libraryPage(){
+  const find=el("input",{id:"find",type:"search",placeholder:"Search every script, opening, description and note","aria-label":"Search",style:"width:100%;max-width:560px"}),
+    sort=el("select",{id:"sort","aria-label":"Order"},[["made","Newest first"],["views","Most views"],["watched","Watched longest"]].map(([v,t])=>el("option",{value:v},t))),out=el("div",{id:"found"});
+  const show=()=>{
+    const words=find.value.toLowerCase().split(/\s+/).filter(Boolean),k=sort.value;
+    const hits=shelf.filter(p=>words.every(w=>p.words.includes(w))).sort((a,b)=>(b[k]??-1)-(a[k]??-1)||(a.name<b.name?1:-1));
+    out.replaceChildren(el("p",{class:"soft"},hits.length===1?"1 video":hits.length+" videos"),...hits.map(p=>el("button",{class:"card",style:"display:flex;gap:16px;width:100%;text-align:left;align-items:flex-start",onclick:()=>open(p.name)},
+      p.picture?el("img",{src:p.picture,alt:"",style:"width:190px;border-radius:8px;flex:none"}):null,
+      el("span",{},el("b",{},p.title),el("br"),el("span",{class:"soft"},[p.name,p.posted?"posted "+p.posted:"not posted yet",p.views!==null?p.views.toLocaleString()+" views":"",p.watched!==null?p.watched+"% watched":""].filter(Boolean).join(" · ")),
+        el("br"),"Opening: "+(p.hook||"none"),p.notes?[el("br"),el("span",{class:"soft"},"Notes: "+p.notes.slice(0,220))]:null))));
+  };
+  find.addEventListener("input",show);sort.addEventListener("change",show);show();
+  return el("div",{},el("h2",{},"Your past videos"),el("div",{class:"row"},find,sort),out);
+}
 function helper(label,name,text){
   if(now.writer==="ready")return label?el("div",{class:"card"},el("p",{style:"margin:0 0 10px"},text),go(label,name)):null;
   if(now.writer!=="download")return el("div",{class:"card"},"The writing helper needs the picture tool's model. Run person.bat once to download it.");
@@ -291,7 +330,8 @@ function start(){
     el("p",{},el("label",{htmlFor:"newname"},"Name of the folder"),el("br"),name),el("p",{},el("label",{htmlFor:"newtext"},"Your script"),text),
     el("button",{class:"main",onclick:safely(async()=>{await post("create",{name:name.value,text:text.value});dirty=false;all=await get("/api/projects");step="script";await open(name.value.trim())})},"Create the video"));
 }
-$("new").onclick=()=>{if(leave()){now=null;dirty=false;draw();$("newtext").focus()}};
+$("library").onclick=safely(async()=>{if(!leave())return;shelf=await get("/api/library");now=null;dirty=false;draw();$("find").focus()});
+$("new").onclick=()=>{if(leave()){now=null;shelf=null;dirty=false;draw();$("newtext").focus()}};
 function fold(shut){$("log").hidden=shut;$("more").textContent=shut?"Show details":"Hide details"}
 $("more").onclick=()=>fold(!$("log").hidden);
 $("stop").onclick=safely(()=>post("stop"));

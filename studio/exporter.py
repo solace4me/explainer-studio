@@ -8,7 +8,7 @@ from .media import RenderError
 
 
 LABELS = ("YouTube wide video.mp4", "YouTube wide captions.srt", "Shorts and Reels tall video.mp4", "Shorts and Reels tall captions.srt",
-          "YouTube thumbnail.jpg", "Shorts and Reels cover.jpg", "Titles and description.txt")
+          "YouTube thumbnail.jpg", "Shorts and Reels cover.jpg", "Titles and description.txt", "Rights record.txt")
 
 
 def target(name):
@@ -24,7 +24,8 @@ def files(project, ending, number):
              (exports / f"{name}_9x16{ending}.srt", LABELS[3]),
              (exports / f"{name}_thumbnail_{number}_16x9.jpg", LABELS[4]),
              (exports / f"{name}_thumbnail_{number}_9x16.jpg", LABELS[5]),
-             (project / "description.txt", LABELS[6])]
+             (project / "description.txt", LABELS[6]),
+             (project / "rights.txt", LABELS[7])]
     return [(path, f"{name} {label}") for path, label in found if path.exists()]
 
 
