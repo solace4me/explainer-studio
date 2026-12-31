@@ -9,7 +9,7 @@ import re
 from datetime import date
 from pathlib import Path
 
-from . import backgrounds, music, voices
+from . import backgrounds, cartoon, music, presenter_clips, voices
 from .media import RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -98,11 +98,13 @@ def items(project, scenes):
     else:
         own("voice:recording", "Voice", "Your own recording", "Yours", "cleared", "")
     for face in dict.fromkeys(s.presenter for s in scenes if s.presenter):
-        if re.match(r"face_\d+(_|$)", face):
+        if cartoon.is_cartoon(face):
+            own(f"face:{face}", "Presenter", face, "Yours", "cleared", "A cartoon drawn by the studio's own code. No AI face model or photo is used.")
+        elif re.match(r"face_\d+(_|$)", face):
             own(f"face:{face}", "Presenter", face, "Made with FLUX.2 klein 4B", "cleared", "An AI made person who does not exist.")
         else:
             own(f"face:{face}", "Presenter", face, "Unknown", "check", "If this is a real person, you need their written permission.")
-    if any(s.presenter for s in scenes):
+    if any(presenter_clips.needs_clip(s) for s in scenes):
         tool("head")
         tool("lips")
     if backgrounds.chosen(project) == backgrounds.OWN:

@@ -13,7 +13,7 @@ import json
 import re
 from pathlib import Path
 
-from . import doodles, presenter_clips, render, script
+from . import cartoon, doodles, presenter_clips, render, script
 from .captions import clean, colour
 from .media import RenderError, ffmpeg, need_ffmpeg
 
@@ -164,12 +164,13 @@ def make(project, names=("16x9", "9x16")):
             chain = f"[0:v]format=rgb24,geq=r='{r}+18*{light}':g='{g}+46*{light}':b='{b}+74*{light}'[bg]"
             inputs = ["-f", "lavfi", "-i", f"color=0x{navy}:s={width}x{height}:r=1"]
             if face:
+                up = (200 if height > width else 110) if cartoon.is_cartoon(version["presenter"]) else 0  # room for her tall bun
                 inputs += ["-i", face]
                 if height > width:  # head below the words, fading into the background above and below
-                    chain += (";[1:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,crop=1080:1390:0:200,format=rgba,"
+                    chain += (f";[1:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,crop=1080:1390:0:{200 - up},format=rgba,"
                               "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*clip(Y/210,0,1)'[p];[bg][p]overlay=0:530")
                 else:  # head and shoulders on the right, fading out towards the words
-                    chain += (";[1:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,crop=720:720:0:195,format=rgba,"
+                    chain += (f";[1:v]scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,crop=720:720:0:{195 - up},format=rgba,"
                               "geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='255*pow(clip(X/200,0,1),1.5)'[p];[bg][p]overlay=560:0")
             else:
                 chain += ";[bg]null"

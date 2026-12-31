@@ -1,0 +1,11 @@
+text: *Fake* delivery text
+presenter: face_1_braids
+image: svg/diagram_steps_scammers_send_fake_73bbc8.svg
+
+text: Clicking the link is *bad*
+presenter: face_1_braids
+image: svg/diagram_steps_don_t_click_8ac235.svg
+
+text: Check your order *history*
+presenter: face_1_braids
+image: svg/diagram_steps_scammers_send_fake_73bbc8.svg

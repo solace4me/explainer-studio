@@ -6,7 +6,7 @@ script. The result is a plain text file that can be edited before posting.
 import json
 import re
 
-from . import voices
+from . import presenter_clips, voices
 
 TOPICS = {"phishing": "Phishing", "ransomware": "Ransomware", "malware": "Malware", "credential stuffing": "CredentialStuffing",
           "data breach": "DataBreach", "breached": "DataBreach", "password": "PasswordSecurity", "two factor": "TwoFactorAuthentication",
@@ -45,7 +45,7 @@ def hashtags(text, most=5):
 
 
 def disclosure(project, scenes):
-    shown = any(s.presenter for s in scenes)
+    shown = any(presenter_clips.needs_clip(s) for s in scenes)  # a cartoon is plainly a drawing
     state = voices.load_state(project)
     if state["use"] != "clone":
         return "The presenter in this video was made with AI." if shown else ""

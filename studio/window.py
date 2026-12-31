@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-from . import backgrounds, describe, diagrams, exporter, icons, library, music, presenter_clips, render, rights, script, voices, writer
+from . import backgrounds, cartoon, describe, diagrams, exporter, icons, library, music, presenter_clips, render, rights, script, voices, writer
 from .media import AUDIO, RenderError
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -57,12 +57,12 @@ def recording(project):
 
 def faces():
     names = {p.stem.removesuffix("_relaxed") for p in presenter_clips.FACES.glob("*.png") if not p.stem.endswith("_navy")}
-    return sorted(names, key=lambda n: (not n.endswith(("_office", "_braids")), n))
+    return sorted(names, key=lambda n: (not n.endswith(("_office", "_braids")), n)) + list(cartoon.LOOKS)
 
 
 def together():
     """Looks that can share the screen with a drawing."""
-    return [f for f in faces() if (presenter_clips.FACES / f"{f}_navy.png").exists()]
+    return [f for f in faces() if cartoon.is_cartoon(f) or (presenter_clips.FACES / f"{f}_navy.png").exists()]
 
 
 def drawings(project):
@@ -145,7 +145,7 @@ def details(name):
     text = (project / "script.md").read_text(encoding="utf-8-sig")
     state = voices.load_state(project)
     exports, own = project / "exports", recording(project)
-    info = dict(name=name, script=text, error="", title="", scenes=[], lines=[], faces=faces(), together=together(), background=backgrounds.chosen(project), backgrounds=[*backgrounds.NAMES, *([backgrounds.OWN] if backgrounds.own_picture(project) else [])],
+    info = dict(name=name, script=text, error="", title="", scenes=[], lines=[], faces=faces(), cartoons=list(cartoon.LOOKS), together=together(), background=backgrounds.chosen(project), backgrounds=[*backgrounds.NAMES, *([backgrounds.OWN] if backgrounds.own_picture(project) else [])],
                 sound=music.settings(project), moods=list(music.MOODS),
                 drawings=[dict(name=k, picture=link(v.parents[2], v)) for k, v in drawings(project).items()],
                 voice=dict(use=state["use"], name=state["voice"], names=voices.names(), recording=link(project, own) if own else ""),
@@ -167,7 +167,7 @@ def details(name):
                            options=options(project, s)) for s in scenes]
     info["seconds"] = round(sum(len(x.split()) for s in scenes for x in s.lines) / 150 * 60)
     info["lines"] = lines(project, scenes, state)
-    shows = sum(bool(s.presenter) for s in scenes)
+    shows = sum(presenter_clips.needs_clip(s) for s in scenes)
     pairs = sorted((p for p in (project / "presenter").glob("*_motion.mp4")), key=lambda p: -p.stat().st_mtime)
     for motion in sorted(pairs[:shows], key=lambda p: p.stat().st_mtime):
         final = motion.with_name(motion.name.replace("_motion", ""))
@@ -195,7 +195,7 @@ def details(name):
     photos = []
     for s in scenes:
         try:
-            photos += [presenter_clips.portrait(s.presenter, bool(s.image))] if s.presenter else []
+            photos += [presenter_clips.portrait(s.presenter, bool(s.image))] if presenter_clips.needs_clip(s) else []
         except RenderError:  # said clearly when the video is made
             pass
     if her == "ready" and (changed(*photos) > (note.stat().st_mtime if note.exists() else changed(*final_clips))
@@ -304,6 +304,22 @@ def show(project, number, value, keep=False):
             presenter_clips.portrait(presenter, together=True)
     path = project / "script.md"
     path.write_text(script.change(path.read_text(encoding="utf-8-sig"), number, settings), encoding="utf-8")
+
+
+def swap(project, name):
+    """Put another presenter in every scene that already shows one."""
+    if name not in faces():
+        raise RenderError("That presenter was not found.")
+    path = project / "script.md"
+    text = path.read_text(encoding="utf-8-sig")
+    for number, scene in enumerate(script.parse(text)[1]):
+        if scene.presenter:
+            presenter_clips.portrait(name, together=bool(scene.image))
+            text = script.change(text, number, dict(presenter=name))
+    path.write_text(text, encoding="utf-8")
+    words = project / "thumbnail.txt"
+    if words.exists():
+        words.write_text(re.sub(r"(?m)^(\s*presenter:\s*)\S+", lambda m: m[1] + name, words.read_text(encoding="utf-8-sig")), encoding="utf-8")
 
 
 class Jobs:
@@ -430,7 +446,7 @@ def commands(project, step, body):
         title = {"redo": "Making another version of", "back": "Going back on", "next": "Going forward on"}[step]
         return [(f"{title} line {number}", [python, "voice.py", step, project, number]), listen]
     if step == "everything":
-        shows = any(s["presenter"] for s in info["scenes"])
+        shows = any(s["presenter"] and not cartoon.is_cartoon(s["presenter"]) for s in info["scenes"])
         first = [("Writing headlines and finding drawings", [*write, "scenes", project])] \
             if smart and any(not s["headline"] for s in info["scenes"]) else []
         catchy = [("Writing thumbnail ideas", [*write, "thumbnails", project])] if smart and not info["thumbnail"] else []
@@ -584,6 +600,8 @@ def make_handler(jobs, token):
                     music.save(project, body)
                 elif action == "show":
                     show(project, int(body["scene"]), str(body["value"]), bool(body.get("keep")))
+                elif action == "swap":
+                    swap(project, str(body["presenter"]))
                 elif action == "run":
                     jobs.start(project.name, str(body.get("step")), commands(project, body.get("step"), body))
                 elif action == "folder":

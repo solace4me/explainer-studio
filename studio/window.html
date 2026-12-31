@@ -162,11 +162,27 @@ function chooser(s,i){
   c.value=s.presenter?"presenter:"+s.presenter:s.image?(s.image.endsWith(".svg")?"drawing:"+s.image.split("/").pop():"kept"):"";
   return c;
 }
+const isCartoon=name=>now.cartoons.includes(name);
+function who(){
+  // One choice for every scene that shows a presenter.
+  const used=[...new Set(now.scenes.map(s=>s.presenter).filter(Boolean))];
+  if(!used.length||now.faces.length<2)return null;
+  const c=el("select",{id:"who","aria-label":"Presenter for the whole video",disabled:job.running,onchange:safely(async()=>{
+    if(dirty){tell("Save the script first.");draw();return}
+    try{await post("swap",{project:now.name,presenter:c.value})}catch(e){draw();throw e}
+    await refresh()})},
+    used.length>1?el("option",{value:"",disabled:true},"More than one"):null,
+    now.faces.map(f=>el("option",{value:f},nice(f)+(isCartoon(f)?" (drawn, no clips needed)":""))));
+  c.value=used.length>1?"":used[0];
+  return el("div",{class:"card"},el("div",{class:"row",style:"margin:0"},el("label",{for:"who"},"Presenter for this video"),c),
+    used.some(isCartoon)?el("p",{class:"soft",style:"margin:8px 0 0"},"The cartoon is drawn while the video is made, so step 3 is not needed for her."):null);
+}
 const VIEWS={
   script(){
     return el("div",{},how("Write the script","Each scene has a part in the story, a headline, and the words that are spoken, one sentence on each line. The software reads this file for every other step."),
       now.error?el("div",{class:"card",style:"border-color:var(--red)"},now.error):null,
       helper("Write headlines and find drawings","scenes",now.scenes.some(s=>!s.headline)?"Some scenes have no headline yet. The writing helper can fill them in and choose drawings for scenes that have none. Your own choices stay as they are.":"The writing helper can suggest new drawings for each scene. Your own choices stay as they are."),
+      who(),
       el("div",{class:"two"},el("div",{},editor("script",26,"Script")),
         el("div",{},now.scenes.map((s,i)=>el("div",{class:"card scene"},picture(s),el("div",{},el("span",{class:"tag"},`${i+1}. ${s.role}`),el("p",{},s.headline||"No headline"),chooser(s,i),together(s,i),wish(s,i),maker(s,i)))))));
   },
@@ -185,7 +201,9 @@ const VIEWS={
           l.takes>1?el("span",{class:"soft"},`${l.take} of ${l.takes}`):null))):null);
   },
   presenter(){
-    const shown=now.scenes.filter(s=>s.presenter);
+    const shown=now.scenes.filter(s=>s.presenter&&!isCartoon(s.presenter)),cartoon=now.scenes.find(s=>s.presenter&&isCartoon(s.presenter));
+    if(!shown.length&&cartoon)return el("div",{},how("Nothing to do here","This video uses the cartoon presenter. She is drawn while the video is made, and her mouth follows the sounds of each word. Go to step 4, or press Make everything."),
+      el("img",{class:"pic face",style:"max-width:260px;border-radius:12px",src:"/face/"+cartoon.presenter,alt:"The cartoon presenter"}));
     return el("div",{},how("Make the presenter speak","This happens in two stages. First her photo gets head movement and blinks that follow the voice. Then a second model redraws her lips in every frame to match the words. It takes about 3 minutes for each 5 second scene."),
       shown.length?el("div",{class:"row"},go("Make her clips","presenter")):empty("No scene shows the presenter. In step 1, choose her for a scene, such as the first and the last."),
       now.clips.map((c,i)=>el("div",{style:"margin-bottom:26px"},el("h3",{style:"font-size:17px;margin-bottom:8px"},`Clip ${i+1}`),el("div",{class:"flow"},

@@ -3,13 +3,17 @@ import hashlib
 import json
 from pathlib import Path
 
-from . import backgrounds, captions, doodles, music, presenter_clips, script, timing, voices
+from . import backgrounds, blinks, captions, cartoon, doodles, music, presenter_clips, script, timing, voices
 from .media import AUDIO, RenderError, duration, ffmpeg, fingerprint, join, listen, need_ffmpeg
 
 ROOT = Path(__file__).resolve().parent.parent
 # Where things go when she and a drawing share the screen: the drawing's box, and her left, top and width.
 TOGETHER = {"9x16": dict(image_box=[140, 390, 800, 330], presenter=[180, 500, 720]),
             "16x9": dict(image_box=[170, 230, 860, 520], presenter=[1130, -60, 700])}
+
+# Where a cartoon presenter stands: left, top and width. Her bun is tall, so she stands a little lower.
+CARTOON = {"9x16": [40, 290, 1000], "16x9": [600, 60, 720]}
+CARTOON_TOGETHER = {"9x16": [200, 650, 680], "16x9": [1150, 50, 660]}
 
 
 def find_voice(project):
@@ -157,6 +161,45 @@ def presenter_scene(build, clip, frames, brand, layout, back=None):
     return made, False
 
 
+def cartoon_scene(project, build, scene, frames, brand, layout, place, begin, words, levels, back=None):
+    """A cartoon presenter drawn for exactly these words, with a drawing beside her when the scene has one."""
+    size, fps, background = layout["size"], brand["fps"], brand["colours"]["background"]
+    rows = ""
+    if scene.image:
+        drawing = (project / "assets" / scene.image).read_text(encoding="utf-8")
+        try:
+            rows = doodles.animate(drawing, size, layout["image_box"], frames, fps, brand["zoom"], scene.motion)
+        except (doodles.DoodleError, ValueError, IndexError, SyntaxError) as error:
+            raise RenderError(f"{scene.image} cannot be animated: {error}. Choose another drawing.")
+    first, last = int(begin * blinks.FPS), int((begin + frames / fps) * blinks.FPS) + 2
+    key = json.dumps([cartoon.VERSION, scene.presenter, place, size, frames, fps, background, back.name if back else "", rows,
+                      [(w.text, round(w.start - begin, 3), round(w.end - begin, 3)) for w in words], [round(x) for x in levels[first:last]]])
+    name = "scene_" + hashlib.sha256(key.encode()).hexdigest()[:16]
+    clip = build / f"{name}.mp4"
+    if clip.exists():
+        return clip, True
+    her, beside = build / f"{name}_her.ass", build / f"{name}.ass"
+    her.write_text(cartoon.scene(scene.presenter, place, size, frames, fps, begin, words, levels), encoding="utf-8")
+    beside.write_text(rows, encoding="utf-8")
+    part = clip.with_name("part_" + clip.name)
+    under = ["-loop", "1", "-framerate", fps, "-i", back] if back else ["-f", "lavfi", "-i", f"color=0x{background[1:]}:s={size[0]}x{size[1]}:r={fps}"]
+    ffmpeg(*under, "-vf", f"format=rgb24,ass={her.name}," + (f"ass={beside.name}," if rows else "") + "format=yuv420p", "-frames:v", frames,
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", part, cwd=build)
+    part.replace(clip)
+    her.unlink()
+    beside.unlink()
+    return clip, False
+
+
+def loudness(build, voice):
+    """How loud the narration is, 25 times a second."""
+    plain = build / "loudness.wav"
+    ffmpeg("-i", voice, "-vn", "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", plain)
+    levels = blinks.loudness(plain)
+    plain.unlink()
+    return levels
+
+
 def plan(project):
     """Everything known before drawing: scenes, narration, word times and scene cuts."""
     need_ffmpeg()
@@ -209,6 +252,7 @@ def render(project, names):
     build, exports, fps = project / "build", project / "exports", brand["fps"]
     shown = presenter_clips.ready(project, scenes, voice, cuts, fps)
     sound = with_music(project, build, scenes, voice, cuts, fps)
+    levels = loudness(build, voice) if any(cartoon.is_cartoon(s.presenter) for s in scenes) else []
     headlines = [(cuts[i] / fps, cuts[i + 1] / fps, s.headline) for i, s in enumerate(scenes)]
 
     made = []
@@ -218,7 +262,11 @@ def render(project, names):
         back = backgrounds.picture(backgrounds.chosen(project), layout["size"], brand["colours"]["background"], build, backgrounds.own_picture(project))
         for i, scene in enumerate(scenes):
             frames = cuts[i + 1] - cuts[i]
-            if scene.presenter and scene.image:
+            if cartoon.is_cartoon(scene.presenter):
+                shared, place = ({**layout, **TOGETHER[name]}, CARTOON_TOGETHER[name]) if scene.image else (layout, CARTOON[name])
+                clip, cached = cartoon_scene(project, build, scene, frames, brand, shared, place, cuts[i] / fps,
+                                             [w for w in words if w.scene == i], levels, back)
+            elif scene.presenter and scene.image:
                 clip, cached = doodle_scene(project, build, scene, frames, brand, {**layout, **TOGETHER[name]}, shown[i],
                                             backgrounds.around_her(back, TOGETHER[name]["presenter"], brand["colours"]["background"]) if back else None)
             elif scene.presenter:

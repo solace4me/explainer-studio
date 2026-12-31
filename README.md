@@ -22,6 +22,8 @@ Double click `studio.bat`. The studio opens in your browser and shows seven step
 
 **Backgrounds.** Step 4 offers plain, glow, dots, grid and waves. To use your own picture, save it as `background.png` or `background.jpg` in the video's `assets` folder. It is made soft and dark so that words stay readable.
 
+**Cartoon presenter.** Besides the realistic presenters there is `cartoon_ada`, a character drawn by the studio itself. Choose her under **Presenter for this video** in step 1, or for one scene at a time. Her mouth follows the sounds of each word, she blinks and moves her head, and she can share the screen with a drawing. She needs no clips, no graphics card and no AI face model, so step 3 is skipped.
+
 **Presenter with a drawing.** A scene can show both: she sits below the drawing in tall videos and beside it in wide ones. This works for looks that also have a `_navy` picture in `private/person/faces/`.
 
 **Music and sound effects.** Step 4 offers three moods. The studio composes the music itself, to the exact length of the video, and lowers it while the voice speaks. No music file or sample is used.
@@ -90,7 +92,7 @@ Write `presenter: face_1_office` in a scene, instead of `image:`, to show the pr
 
 Set up once, in this order: `voice_test.bat`, `avatar_test.bat`, `musetalk_setup.bat`. They need an NVIDIA card with 4 GB, and MuseTalk downloads about 4 GB. `person.bat` creates a fictional face and `her_voice.bat` designs a voice.
 
-Only use a real person's face or voice with their clear permission. Label videos with the presenter as AI generated when you publish them.
+Only use a real person's face or voice with their clear permission. Label videos with a realistic presenter as AI generated when you publish them.
 
 The head movement comes from Ampixa talkinghead and the lips from [MuseTalk 1.5](https://github.com/TMElyralab/MuseTalk). Model versions are pinned in `studio/musetalk.py`. Models keep their own licences, which are saved beside them in `models/`.
 

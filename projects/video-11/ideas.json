@@ -3,6 +3,10 @@
   "7ae992a4772c": [
    {
     "kind": "steps",
+    "text": "Scammers send text\nLinks to steal info"
+   },
+   {
+    "kind": "steps",
     "text": "Scammers send fake text\nLinks to steal card info"
    }
   ],

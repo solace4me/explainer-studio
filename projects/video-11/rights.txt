@@ -1,0 +1,80 @@
+Rights record: The delivery text that is not real
+Written on 2026-12-30 by Explainer Studio.
+
+READY: every item is cleared for commercial use.
+
+This is a record of what was used and what its licence says. It is not legal advice.
+
+Voice: presenter-20261227-2223-1
+  Status: Cleared
+  Licence: Yours
+  Note: It was designed by the voice model and copies nobody.
+  Date: 2026-12-27
+
+Voice model: Qwen3-TTS 0.6B Base
+  Status: Cleared
+  Licence: Apache 2.0
+  Note: Apache 2.0 allows commercial use.
+  Source: https://github.com/QwenLM/Qwen3-TTS
+  Date: 2026-12-30
+
+Word timing: Whisper tiny
+  Status: Cleared
+  Licence: MIT and Apache 2.0
+  Note: Both licences allow commercial use.
+  Source: https://github.com/openai/whisper
+  Date: 2026-12-30
+
+Presenter: face_1_braids
+  Status: Cleared
+  Licence: Made with FLUX.2 klein 4B
+  Note: An AI made person who does not exist.
+
+Head movement and blinks: Ampixa talkinghead
+  Status: Cleared
+  Licence: Apache 2.0, with MIT parts
+  Note: Both licences allow commercial use. Its makers ask that it is never used to impersonate real people.
+  Source: https://github.com/Ampixa/talkinghead
+  Date: 2026-12-30
+
+Lips: MuseTalk 1.5
+  Status: Cleared (your own decision)
+  Licence: MIT
+  Your reason: MuseTalk's licence page allows any use, including commercial. Checked on 30 December 2026.
+  Note: Its makers say it may be used for any purpose, even commercially. But the notice that comes with it says to contact the owner of the HDTF training videos about commercial use. HDTF's own page gives the licence CC BY 4.0, which allows commercial use with credit. Its second, private set of training videos is not described.
+  Source: https://github.com/TMElyralab/MuseTalk
+  Date: 2026-12-30
+
+Diagram made by the studio from your words: diagram_steps_scammers_send_fake_73bbc8.svg
+  Status: Cleared
+  Licence: Yours
+
+Diagram made by the studio from your words: diagram_steps_don_t_click_8ac235.svg
+  Status: Cleared
+  Licence: Yours
+
+Picture model: FLUX.2 klein 4B
+  Status: Cleared
+  Licence: Apache 2.0
+  Note: Its makers allow commercial use of the model and of what it draws. Only the 4B model has this licence, not the 9B one.
+  Source: https://huggingface.co/black-forest-labs/FLUX.2-klein-4B
+  Date: 2026-12-30
+
+Music and sound effects: Composed by the studio
+  Status: Cleared
+  Licence: Yours
+  Note: Every note is calculated on this laptop. No recording or sample is used.
+
+Font: Arial, supplied with Windows
+  Status: Cleared
+  Licence: Microsoft's font rules
+  Note: Microsoft does not restrict selling graphics made with its Windows fonts, unless the program used is licensed for home, student or non commercial use only. FFmpeg, which writes the captions, has no such limit. The font file itself must not be shared.
+  Source: https://learn.microsoft.com/typography/fonts/font-faq
+  Date: 2026-12-30
+
+Writing helper: Qwen3 4B
+  Status: Cleared
+  Licence: Apache 2.0
+  Note: Apache 2.0 allows commercial use.
+  Source: https://huggingface.co/Qwen/Qwen3-4B
+  Date: 2026-12-30

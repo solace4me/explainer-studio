@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from . import cartoon
 from .media import RenderError, ffmpeg, fingerprint
 
 FACES = Path(__file__).resolve().parent.parent / "private" / "person" / "faces"
@@ -15,6 +16,8 @@ METHOD = 2  # raise this when the way she is drawn changes
 
 def portrait(name, together=False):
     """Her photo. With a drawing beside her she needs the one on the plain brand colour."""
+    if cartoon.is_cartoon(name):
+        return cartoon.picture(name)
     if together:
         path = FACES / f"{name}_navy.png"
         if path.exists():
@@ -26,11 +29,16 @@ def portrait(name, together=False):
     raise RenderError(f"There is no presenter called '{name}'.")
 
 
+def needs_clip(scene):
+    """A cartoon is drawn while the video is made, so only the other presenters need clips."""
+    return bool(scene.presenter) and not cartoon.is_cartoon(scene.presenter)
+
+
 def jobs(project, scenes, voice, cuts, fps):
     """One entry per presenter scene, with its speech saved as a small wav file."""
     found = []
     for i, scene in enumerate(scenes):
-        if not scene.presenter:
+        if not needs_clip(scene):
             continue
         face = portrait(scene.presenter, bool(scene.image))
         folder = project / "presenter"
@@ -48,7 +56,7 @@ def jobs(project, scenes, voice, cuts, fps):
 
 def spoken_key(scenes, state):
     """Changes only when her words, her look or the chosen voice takes change, not when a headline does."""
-    parts = [[s.presenter, s.lines] + (["together"] if s.presenter and s.image else []) for s in scenes]
+    parts = [[s.presenter if needs_clip(s) else "", s.lines] + (["together"] if needs_clip(s) and s.image else []) for s in scenes]
     takes = sorted((k, v["chosen"]) for k, v in state["clips"].items())
     return hashlib.sha256(json.dumps([METHOD, parts, state["use"], state["voice"], takes]).encode()).hexdigest()[:16]
 
